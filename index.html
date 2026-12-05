@@ -3,255 +3,519 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dashboard Piutang</title>
+<title>Monitoring Piutang</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: Arial, sans-serif; background: #eef2f7; color: #1e293b; font-size: 14px; }
-  header { background: #1f3b64; color: #fff; padding: 18px 24px; }
-  header h1 { margin: 0; font-size: 20px; }
-  header p { margin: 6px 0 0; font-size: 12px; opacity: .8; }
-  .badge { display: inline-block; background: #f59e0b; color: #000; font-size: 11px; font-weight: bold; padding: 2px 8px; border-radius: 10px; margin-left: 8px; vertical-align: middle; }
-  main { padding: 16px; max-width: 1280px; margin: auto; }
+  header { background: #1f3b64; color: #fff; padding: 14px 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+  header h1 { margin: 0; font-size: 19px; }
+  header .sub { font-size: 12px; opacity: .8; margin-top: 4px; }
+  .btn { background: #fff; color: #1f3b64; border: 0; border-radius: 6px; padding: 8px 14px; font-weight: bold; cursor: pointer; font-size: 13px; }
+  .btn.alt { background: #f59e0b; color: #000; }
+  .btn.sm { padding: 5px 10px; font-size: 12px; background: #1f3b64; color: #fff; }
+  .bar { background: #fff; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; border-bottom: 1px solid #dbe2ea; }
+  .bar label { font-size: 12px; color: #475569; display: flex; flex-direction: column; gap: 3px; }
+  select, input { padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 13px; }
+  input.search { background: #fffbe6; min-width: 240px; }
+  nav { display: flex; gap: 4px; padding: 10px 20px 0; flex-wrap: wrap; }
+  nav button { border: 0; background: #dbe2ea; padding: 9px 16px; border-radius: 8px 8px 0 0; cursor: pointer; font-size: 13px; font-weight: bold; color: #334155; }
+  nav button.on { background: #fff; color: #1f3b64; }
+  main { padding: 0 20px 20px; }
+  section { display: none; background: #fff; border-radius: 0 8px 8px 8px; padding: 16px; }
+  section.on { display: block; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
-  .kpi { background: #fff; border-radius: 8px; padding: 14px; border-top: 4px solid #1f3b64; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-  .kpi.warn { border-top-color: #e67e22; } .kpi.bad { border-top-color: #c0392b; } .kpi.ok { border-top-color: #27ae60; }
+  .kpi { background: #f8fafc; border-radius: 8px; padding: 12px; border-top: 4px solid #1f3b64; }
+  .kpi.ok { border-top-color: #27ae60; } .kpi.warn { border-top-color: #e67e22; } .kpi.bad { border-top-color: #c0392b; }
   .kpi .t { font-size: 11px; font-weight: bold; color: #64748b; text-transform: uppercase; }
-  .kpi .v { font-size: 20px; font-weight: bold; margin: 6px 0 4px; }
+  .kpi .v { font-size: 19px; font-weight: bold; margin: 6px 0 3px; }
   .kpi .s { font-size: 11px; color: #64748b; }
   .insight { background: #fff8e1; border-left: 4px solid #f59e0b; padding: 10px 14px; margin: 12px 0; border-radius: 4px; font-size: 13px; }
-  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin-top: 12px; }
-  .box { background: #fff; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); overflow-x: auto; }
-  .box h2 { font-size: 14px; margin: 0 0 12px; color: #1f3b64; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th { background: #1f3b64; color: #fff; padding: 8px; text-align: left; font-weight: normal; white-space: nowrap; }
-  td { padding: 7px 8px; border-bottom: 1px solid #e2e8f0; }
+  .warnbox { background: #fdecea; border-left: 4px solid #c0392b; padding: 8px 14px; margin: 8px 0; border-radius: 4px; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px; margin-top: 14px; }
+  .card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; overflow-x: auto; }
+  h2 { font-size: 14px; margin: 0 0 10px; color: #1f3b64; }
+  .tools label { font-size: 12px; color: #475569; display: flex; flex-direction: column; gap: 3px; }
+  .tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 10px; }
+  .tools .info { font-size: 12px; color: #64748b; margin-left: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { background: #1f3b64; color: #fff; padding: 7px 8px; text-align: left; font-weight: normal; white-space: nowrap; cursor: pointer; position: sticky; top: 0; }
+  th:hover { background: #2c5282; }
+  td { padding: 6px 8px; border-bottom: 1px solid #edf2f7; }
+  tr.click { cursor: pointer; } tr.click:hover td { background: #eaf2ff; }
   tr.total td { font-weight: bold; background: #f1f5f9; }
   .n { text-align: right; white-space: nowrap; }
   .red { color: #c0392b; font-weight: bold; }
-  .chart { position: relative; height: 280px; }
-  footer { text-align: center; font-size: 12px; color: #64748b; padding: 20px; }
+  .scroll { max-height: 620px; overflow: auto; }
+  .scroll td { white-space: nowrap; }
+  .chart { position: relative; height: 290px; }
+  .empty { text-align: center; padding: 70px 20px; color: #475569; }
+  .empty h2 { font-size: 18px; }
+  .modal { display: none; position: fixed; inset: 0; background: rgba(15,23,42,.55); z-index: 9; padding: 30px; }
+  .modal.on { display: block; }
+  .modal .box { background: #fff; border-radius: 10px; max-width: 1150px; margin: auto; max-height: 100%; display: flex; flex-direction: column; }
+  .modal .head { padding: 14px 18px; border-bottom: 1px solid #e2e8f0; display: flex; gap: 10px; align-items: center; }
+  .modal .head h2 { margin: 0; flex: 1; }
+  .modal .body { padding: 14px 18px; overflow: auto; }
+  .x { background: none; border: 0; font-size: 22px; cursor: pointer; }
+  footer { text-align: center; font-size: 12px; color: #64748b; padding: 10px 20px 24px; }
 </style>
 </head>
 <body>
 
 <header>
-  <h1>📊 DASHBOARD PIUTANG — <span id="cabang"></span> · PER <span id="tanggal"></span><span class="badge">DATA CONTOH</span></h1>
-  <p>Piutang BRUTO = invoice (AR Type SL), sisa piutang; retur/CN terpisah · Umur = tanggal laporan – AR Due Date</p>
+  <div>
+    <h1>📊 Monitoring Piutang <span id="judulCabang"></span></h1>
+    <div class="sub" id="sumber">Belum ada data. Pilih file data mentah (Excel/CSV).</div>
+  </div>
+  <div>
+    <input type="file" id="file" accept=".xls,.xlsx,.csv" hidden>
+    <button class="btn" onclick="$('file').click()">📂 Pilih file data</button>
+    <button class="btn alt" onclick="pakaiContoh()">Coba data contoh</button>
+  </div>
 </header>
 
+<div class="bar" id="filterBar" style="display:none">
+  <label>Cabang<select id="fCabang"></select></label>
+  <label>Tanggal laporan<input type="date" id="fTgl"></label>
+  <label>Divisi<select id="fDivisi"></select></label>
+  <label>Tipe bisnis<select id="fTipe"></select></label>
+  <label>Salesman<select id="fSales"></select></label>
+</div>
+
+<nav id="tabs" style="display:none">
+  <button data-tab="dash" class="on">📊 Dashboard</button>
+  <button data-tab="pel">👥 Per Pelanggan</button>
+  <button data-tab="sal">🧑‍💼 Per Salesman</button>
+  <button data-tab="inv">🔎 Cari Invoice</button>
+</nav>
+
 <main>
-  <div class="kpis" id="kpis"></div>
-  <div class="insight" id="insight"></div>
-
-  <div class="row">
-    <div class="box">
-      <h2>1. UMUR PIUTANG (AGING) – dihitung dari tanggal jatuh tempo</h2>
-      <table id="tAging"></table>
-      <br>
-      <table id="tKredit"></table>
-    </div>
-    <div class="box">
-      <h2>◔ KOMPOSISI UMUR PIUTANG</h2>
-      <div class="chart"><canvas id="cAging"></canvas></div>
-    </div>
+  <div class="empty" id="kosong">
+    <h2>Pilih file data mentah piutang untuk mulai</h2>
+    <p>Gunakan file dengan header sama seperti sheet <b>Data</b> (AR Type, Branch, Customer Name, AR No, AR Due Date,<br>
+      Division, Business Type, Salesman Name, Collector, Amount_Due_Remaining_Curr).</p>
+    <p>🔒 File dibaca <b>hanya di browser Anda</b>, tidak di-upload ke GitHub atau server mana pun.</p>
   </div>
 
-  <div class="row">
-    <div class="box">
-      <h2>2. 10 PELANGGAN DENGAN PIUTANG JATUH TEMPO TERBESAR</h2>
-      <table id="tTop"></table>
+  <section id="dash" class="on" hidden>
+    <div class="kpis" id="kpis"></div>
+    <div class="insight" id="insight"></div>
+    <div id="cekData"></div>
+    <div class="grid">
+      <div class="card"><h2>1. UMUR PIUTANG (AGING) – dari tanggal jatuh tempo</h2><table id="tAging"></table><br><table id="tKredit"></table></div>
+      <div class="card"><h2>◔ KOMPOSISI UMUR PIUTANG</h2><div class="chart"><canvas id="cAging"></canvas></div></div>
     </div>
-    <div class="box">
-      <h2>💸 KU MINGGUAN — TARGET vs PLAN vs REALISASI</h2>
-      <div class="chart"><canvas id="cKU"></canvas></div>
+    <div class="grid">
+      <div class="card"><h2>2. 10 PELANGGAN JATUH TEMPO TERBESAR <small>(klik untuk rincian)</small></h2><table id="tTop"></table></div>
+      <div class="card"><h2>🧑‍💼 10 SALESMAN JATUH TEMPO TERBESAR</h2><div class="chart"><canvas id="cSales"></canvas></div></div>
     </div>
-  </div>
+    <div class="grid">
+      <div class="card"><h2>3. PIUTANG PER DIVISI</h2><table id="tDivisi"></table></div>
+    </div>
+    <div class="grid">
+      <div class="card"><h2>4. PIUTANG PER TIPE BISNIS <small>(klik judul kolom untuk urutkan)</small></h2><table id="tTipe"></table></div>
+    </div>
+  </section>
 
-  <div class="row">
-    <div class="box"><h2>3. PIUTANG PER DIVISI</h2><table id="tDivisi"></table></div>
-  </div>
-
-  <div class="row">
-    <div class="box"><h2>4. PIUTANG PER TIPE BISNIS</h2><table id="tTipe"></table></div>
-  </div>
-
-  <div class="row">
-    <div class="box">
-      <h2>6. KLAIM PRINSIPAL (potongan promo/retur)</h2>
-      <table id="tKlaim"></table>
+  <section id="pel" hidden>
+    <div class="tools">
+      <label>🔎 Cari pelanggan<input class="search" id="qPel" placeholder="ketik nama pelanggan..."></label>
+      <label>Filter umur<select id="uPel"></select></label>
+      <button class="btn sm" onclick="ekspor('pel')">⬇ Ekspor Excel</button>
+      <span class="info" id="iPel"></span>
     </div>
-    <div class="box">
-      <h2>🧾 SISA TERBUKA PER PRINSIPAL</h2>
-      <div class="chart"><canvas id="cKlaim"></canvas></div>
+    <div class="scroll"><table id="tPel"></table></div>
+  </section>
+
+  <section id="sal" hidden>
+    <div class="tools">
+      <label>🔎 Cari salesman<input class="search" id="qSal" placeholder="ketik nama salesman..."></label>
+      <button class="btn sm" onclick="ekspor('sal')">⬇ Ekspor Excel</button>
+      <span class="info" id="iSal"></span>
     </div>
-  </div>
+    <div class="scroll"><table id="tSal"></table></div>
+  </section>
+
+  <section id="inv" hidden>
+    <div class="tools">
+      <label>🔎 Cari No AR / pelanggan / collector<input class="search" id="qInv" placeholder="contoh: 4002072600 atau HADE"></label>
+      <label>Filter umur<select id="uInv"></select></label>
+      <button class="btn sm" onclick="ekspor('inv')">⬇ Ekspor Excel</button>
+      <span class="info" id="iInv"></span>
+    </div>
+    <div class="scroll"><table id="tInv"></table></div>
+  </section>
 </main>
 
-<footer>Semua angka & nama di halaman ini adalah DATA CONTOH untuk latihan.</footer>
+<div class="modal" id="modal" onclick="if(event.target===this)tutup()">
+  <div class="box">
+    <div class="head"><h2 id="mJudul"></h2><button class="btn sm" onclick="ekspor('modal')">⬇ Ekspor Excel</button><button class="x" onclick="tutup()">×</button></div>
+    <div class="body"><div class="kpis" id="mKpi"></div><br><table id="tModal"></table></div>
+  </div>
+</div>
+
+<footer>Piutang BRUTO = invoice AR Type SL (Amount_Due_Remaining_Curr) · retur SC/CN dihitung terpisah · Umur = tanggal laporan – AR Due Date</footer>
 
 <script>
-/* =========================================================
-   DATA CONTOH — ubah angka/nama di bagian ini saja.
-   Total, %, dan grafik dihitung otomatis.
-   ========================================================= */
-const INFO = { cabang: "Cabang Contoh", tanggal: "05 Des 2026" };
-
-// [kategori, sisa piutang (Rp), jumlah invoice]
-const AGING = [
-  ["Belum jatuh tempo", 8200000000, 2300],
-  ["1–30 hari",         1550000000,  560],
-  ["31–60 hari",         610000000,  150],
-  ["61–90 hari",         500000000,  130],
-  ["91–180 hari",        990000000,  250],
-  ["> 180 hari",         940000000,  350]
-];
-
-// Kredit (nilai negatif)
-const KREDIT = { retur: [-175000000, 450], cn: [-50000, 1] };
-
-// Target KU bulan ini
-const KU = { target: 7500000000, realisasi: 1400000000 };
-
-// KU mingguan: [minggu, target, plan, realisasi]
-const KU_MINGGUAN = [
-  ["Minggu 1", 1900000000, 1800000000, 1400000000],
-  ["Minggu 2", 1900000000, 1850000000, 0],
-  ["Minggu 3", 1850000000, 1900000000, 0],
-  ["Minggu 4", 1850000000, 1950000000, 0]
-];
-
-// [pelanggan, total piutang, jatuh tempo, lewat >90 hari]
-const TOP10 = [
-  ["MINIMARKET MAJU JAYA",   1050000000, 660000000, 330000000],
-  ["APOTEK SEHAT SENTOSA",    300000000, 300000000, 300000000],
-  ["SWALAYAN NUSANTARA",      730000000, 265000000, 120000000],
-  ["RSUD KOTA CONTOH",        310000000, 185000000, 100000000],
-  ["RSUD KABUPATEN CONTOH",   470000000, 180000000,    500000],
-  ["RS UMUM MEDIKA",          150000000, 148000000,  12000000],
-  ["RSUD KABUPATEN SEJAHTERA",665000000, 143000000,         0],
-  ["PT GROSIR ABADI",         177000000, 114000000,  65000000],
-  ["PT TOKO KESEHATAN PRIMA", 300000000, 108000000,         0],
-  ["RS HARAPAN BUNDA",        108000000, 108000000, 100000000]
-];
-
-// [divisi, belum JT, jatuh tempo, lewat >90, jml invoice]
-const DIVISI = [
-  ["PHARMASI", 5300000000, 2500000000,  880000000, 2090],
-  ["CONSUMER", 2900000000, 2090000000, 1050000000, 1650]
-];
-
-// [tipe bisnis, belum JT, jatuh tempo, lewat >90, jml invoice]
-const TIPE = [
-  ["RUMAH SAKIT PEMERINTAH",  2450000000, 620000000, 118000000,  170],
-  ["MODERN TRADE NASIONAL",   1050000000,1220000000, 620000000,  550],
-  ["APOTEK",                  1000000000, 920000000, 505000000, 1410],
-  ["RUMAH SAKIT SWASTA",      1170000000, 525000000, 170000000,  415],
-  ["TOKO ALKES",              1330000000, 137000000,  28000000,   28],
-  ["INSTALASI FARMASI KLINIK", 590000000, 262000000,  45000000,  265],
-  ["RETAIL",                   126000000, 296000000, 179000000,  165],
-  ["PBF",                      161000000,  90000000,  39000000,   50],
-  ["LAINNYA",                  323000000, 520000000, 226000000,  687]
-];
-
-// [prinsipal, faktur klaim, masih terbuka, sisa terbuka, belum ada ket., disetujui tapi terbuka, lewat 90 hr]
-const KLAIM = [
-  ["PRINSIPAL A", 75, 70, 107000000,        0, 48000000, 102000000],
-  ["PRINSIPAL B", 37, 23,  40000000,        0, 14000000,  40000000],
-  ["PRINSIPAL C", 12, 12,  18000000,        0,  2200000,  18000000],
-  ["PRINSIPAL D",  5,  5,   9200000,        0,  6100000,   9200000],
-  ["BELUM JELAS", 60, 58,  89000000, 30000000,  5500000,  84000000]
-];
-
-/* ================= PROSES (tidak perlu diubah) ================= */
-const rp  = n => n === 0 ? "Rp -" : "Rp " + Math.round(n).toLocaleString("id-ID");
-const rpM = n => "Rp" + (n / 1e9).toLocaleString("id-ID", { maximumFractionDigits: 2 }) + " M";
-const pct = (a, b) => b ? (a / b * 100).toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%" : "0,0%";
-const sum = (arr, i) => arr.reduce((a, r) => a + r[i], 0);
+/* ================= UTILITAS ================= */
 const $ = id => document.getElementById(id);
-const tabel = (id, head, rows) => {
-  $(id).innerHTML = "<tr>" + head.map((h, i) => `<th class="${i ? "n" : ""}">${h}</th>`).join("") + "</tr>" +
-    rows.map(r => `<tr class="${r.cls || ""}">` + r.map((c, i) => `<td class="${i ? "n" : ""}">${c}</td>`).join("") + "</tr>").join("");
-};
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const rp = n => !n ? "Rp -" : "Rp " + Math.round(n).toLocaleString("id-ID");
+const rpM = n => "Rp" + (n / 1e9).toLocaleString("id-ID", { maximumFractionDigits: 2 }) + " M";
+const pct = (a, b) => (b ? a / b * 100 : 0).toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
+const angka = n => (n || 0).toLocaleString("id-ID");
+const DAY = 86400000;
+const BULAN = { jan: 1, feb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, agu: 8, agt: 8, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, des: 12, dec: 12 };
+const hariKe = (y, m, d) => Math.round(Date.UTC(y, m - 1, d) / DAY);
+const tglTeks = h => h == null ? "-" : new Date(h * DAY).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
 
-$("cabang").textContent = INFO.cabang;
-$("tanggal").textContent = INFO.tanggal;
-
-const total = sum(AGING, 1), inv = sum(AGING, 2);
-const belum = AGING[0][1], jt = total - belum;
-const lewat90 = AGING[4][1] + AGING[5][1];
-
-// KPI
-$("kpis").innerHTML = [
-  ["Total Piutang (Bruto)", rp(total), `Invoice SL (${inv.toLocaleString("id-ID")} invoice)`, ""],
-  ["Belum Jatuh Tempo", rp(belum), "Jatuh tempo ≥ tanggal laporan", "ok"],
-  ["Sudah Jatuh Tempo", rp(jt), "Lewat jatuh tempo ≥ 1 hari", "warn"],
-  ["% Jatuh Tempo", pct(jt, total), "Porsi jatuh tempo dari total", "warn"],
-  ["Lewat > 90 Hari", rp(lewat90), "Prioritas penagihan", "bad"],
-  ["KU vs Target (Bulan)", pct(KU.realisasi, KU.target), `${rpM(KU.realisasi)} dari ${rpM(KU.target)}`, ""]
-].map(k => `<div class="kpi ${k[3]}"><div class="t">${k[0]}</div><div class="v">${k[1]}</div><div class="s">${k[2]}</div></div>`).join("");
-
-const top10JT = sum(TOP10, 2);
-$("insight").innerHTML = `💡 Jatuh tempo <b>${pct(jt, total)}</b> dari total • Top 10 pelanggan = <b>${pct(top10JT, jt)}</b> dari piutang jatuh tempo • Lewat >90 hari <b>${rpM(lewat90)}</b> • Retur/SC belum dialokasi <b>${rp(-KREDIT.retur[0])}</b>`;
-
-// 1. Aging
-tabel("tAging", ["Kategori umur", "Sisa Piutang (Rp)", "% dari Total", "Jml Invoice"], [
-  ...AGING.map(a => [a[0], rp(a[1]), pct(a[1], total), a[2].toLocaleString("id-ID")]),
-  Object.assign(["TOTAL", rp(total), "100,0%", inv.toLocaleString("id-ID")], { cls: "total" })
-]);
-tabel("tKredit", ["Kredit & neto (info)", "Nilai (Rp)", "Jml Dokumen"], [
-  ["Retur (SC) belum teralokasi", rp(KREDIT.retur[0]), KREDIT.retur[1]],
-  ["Credit Note (CN) & tipe lain", rp(KREDIT.cn[0]), KREDIT.cn[1]],
-  Object.assign(["Piutang neto = bruto + kredit", rp(total + KREDIT.retur[0] + KREDIT.cn[0]), ""], { cls: "total" })
-]);
-new Chart($("cAging"), {
-  type: "doughnut",
-  data: { labels: AGING.map(a => a[0]), datasets: [{ data: AGING.map(a => a[1]),
-    backgroundColor: ["#27ae60", "#f1c40f", "#f39c12", "#e67e22", "#e74c3c", "#8e1b1b"] }] },
-  options: { maintainAspectRatio: false, plugins: { legend: { position: "right" },
-    tooltip: { callbacks: { label: c => `${c.label}: ${rp(c.raw)} (${pct(c.raw, total)})` } } } }
-});
-
-// 2. Top 10
-tabel("tTop", ["#", "Pelanggan", "Total Piutang", "Jatuh Tempo", "% JT", "Lewat > 90 hari"],
-  TOP10.map((t, i) => [i + 1, t[0], rp(t[1]), rp(t[2]), pct(t[2], t[1]), t[3] ? `<span class="red">${rp(t[3])}</span>` : rp(0)])
-);
-$("tTop").querySelectorAll("tr").forEach(tr => tr.children[1] && (tr.children[1].className = ""));
-
-// KU mingguan
-new Chart($("cKU"), {
-  type: "bar",
-  data: { labels: KU_MINGGUAN.map(k => k[0]), datasets: [
-    { label: "Target", data: KU_MINGGUAN.map(k => k[1]), backgroundColor: "#94a3b8" },
-    { label: "Plan", data: KU_MINGGUAN.map(k => k[2]), backgroundColor: "#3b82f6" },
-    { label: "Realisasi", data: KU_MINGGUAN.map(k => k[3]), backgroundColor: "#27ae60" }
-  ] },
-  options: { maintainAspectRatio: false, scales: { y: { ticks: { callback: v => rpM(v) } } },
-    plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rp(c.raw)}` } } } }
-});
-
-// 3 & 4. Divisi dan Tipe bisnis
-function tabelGrup(id, judul, data) {
-  const rows = data.map(d => { const t = d[1] + d[2];
-    return [d[0], rp(t), rp(d[1]), rp(d[2]), pct(d[2], t), rp(d[3]), d[4].toLocaleString("id-ID")]; });
-  const b = sum(data, 1), j = sum(data, 2);
-  rows.push(Object.assign(["TOTAL", rp(b + j), rp(b), rp(j), pct(j, b + j), rp(sum(data, 3)), sum(data, 4).toLocaleString("id-ID")], { cls: "total" }));
-  tabel(id, [judul, "Total Piutang", "Belum JT", "Jatuh Tempo", "% Jatuh Tempo", "Lewat > 90 hari", "Jml Invoice"], rows);
+// Tanggal → nomor hari (bisa dari serial Excel, "19-Okt-2026", "19/10/2026", "2026-10-19")
+function parseTgl(v) {
+  if (v === "" || v == null) return null;
+  if (typeof v === "number") return v > 20000 && v < 80000 ? Math.round(v - 25569) : null;
+  if (v instanceof Date) return hariKe(v.getFullYear(), v.getMonth() + 1, v.getDate());
+  const s = String(v).trim();
+  let m = s.match(/^(\d{1,2})[-\s/]([A-Za-z]{3,})[-\s/](\d{2,4})/);
+  if (m) { const b = BULAN[m[2].slice(0, 3).toLowerCase()]; let y = +m[3]; if (y < 100) y += 2000; return b ? hariKe(y, b, +m[1]) : null; }
+  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return hariKe(+m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/); if (m) return hariKe(+m[3], +m[2], +m[1]);
+  return null;
 }
-tabelGrup("tDivisi", "Divisi", DIVISI);
-tabelGrup("tTipe", "Tipe Bisnis", TIPE);
+// Angka → number (terima 1.234.567 / 1,234,567 / (1.000) / Rp)
+function parseAngka(v) {
+  if (typeof v === "number") return v;
+  let s = String(v ?? "").replace(/Rp|\s/gi, "");
+  if (!s || s === "-") return 0;
+  let neg = /^\(.*\)$/.test(s); s = s.replace(/[()]/g, "");
+  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, "").replace(",", ".");
+  else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
+  else s = s.replace(",", ".");
+  const n = parseFloat(s) || 0;
+  return neg ? -n : n;
+}
 
-// 6. Klaim prinsipal
-tabel("tKlaim", ["Prinsipal", "Faktur klaim", "Masih terbuka", "Sisa terbuka", "Belum ada ket.", "Disetujui tapi terbuka", "Lewat 90 hr"], [
-  ...KLAIM.map(k => [k[0], k[1], k[2], rp(k[3]), rp(k[4]), rp(k[5]), rp(k[6])]),
-  Object.assign(["TOTAL", sum(KLAIM, 1), sum(KLAIM, 2), rp(sum(KLAIM, 3)), rp(sum(KLAIM, 4)), rp(sum(KLAIM, 5)), rp(sum(KLAIM, 6))], { cls: "total" })
-]);
-new Chart($("cKlaim"), {
-  type: "bar",
-  data: { labels: KLAIM.map(k => k[0]), datasets: [{ data: KLAIM.map(k => k[3]), backgroundColor: "#1f3b64" }] },
-  options: { indexAxis: "y", maintainAspectRatio: false, plugins: { legend: { display: false },
-    tooltip: { callbacks: { label: c => rp(c.raw) } } } }
+/* ================= BACA DATA ================= */
+const KOLOM = {
+  branch: "branch", cust: "customer name", site: "site name", arNo: "ar no", arDate: "ar date", due: "ar due date",
+  top: "top", type: "ar type", sales: "salesman name", div: "division", biz: "business type", coll: "collector",
+  sisa: "amount_due_remaining_curr"
+};
+const WAJIB = ["type", "due", "sisa", "cust"];
+let DATA = [], NAMA_FILE = "";
+
+function muatAOA(aoa, nama) {
+  const norm = h => String(h ?? "").trim().toLowerCase();
+  let hi = -1;
+  for (let i = 0; i < Math.min(aoa.length, 30); i++) {
+    const r = aoa[i].map(norm);
+    if (r.includes("ar type") && r.includes("amount_due_remaining_curr")) { hi = i; break; }
+  }
+  if (hi < 0) { alert("Header tidak ditemukan. Pastikan ada kolom 'AR Type' dan 'Amount_Due_Remaining_Curr'."); return false; }
+  const h = aoa[hi].map(norm), idx = {};
+  for (const k in KOLOM) idx[k] = h.indexOf(KOLOM[k]);
+  const kurang = WAJIB.filter(k => idx[k] < 0).map(k => KOLOM[k]);
+  if (kurang.length) { alert("Kolom wajib tidak ada: " + kurang.join(", ")); return false; }
+  const g = (r, k) => idx[k] < 0 ? "" : r[idx[k]];
+  DATA = [];
+  for (const r of aoa.slice(hi + 1)) {
+    const type = String(g(r, "type")).trim().toUpperCase();
+    if (!type && !g(r, "sisa")) continue;
+    const site = String(g(r, "site")).trim(), cust = String(g(r, "cust")).trim();
+    DATA.push({
+      branch: String(g(r, "branch")).trim() || "-",
+      pel: site || cust || "-",
+      arNo: String(g(r, "arNo")).trim(),
+      arDate: parseTgl(g(r, "arDate")),
+      due: parseTgl(g(r, "due")),
+      top: String(g(r, "top")).trim(),
+      type,
+      sales: String(g(r, "sales")).trim() || "(tanpa salesman)",
+      div: String(g(r, "div")).trim() || "(kosong)",
+      biz: String(g(r, "biz")).trim() || "(kosong)",
+      coll: String(g(r, "coll")).trim(),
+      sisa: parseAngka(g(r, "sisa"))
+    });
+  }
+  NAMA_FILE = nama;
+  siapkanFilter();
+  return true;
+}
+
+$("file").addEventListener("change", e => {
+  const f = e.target.files[0]; if (!f) return;
+  $("sumber").textContent = "Membaca " + f.name + " ...";
+  const rd = new FileReader();
+  rd.onload = ev => {
+    try {
+      const wb = XLSX.read(new Uint8Array(ev.target.result), { type: "array" });
+      // pakai sheet bernama "Data" bila ada, kalau tidak sheet pertama
+      const sn = wb.SheetNames.find(n => n.trim().toLowerCase() === "data") || wb.SheetNames[0];
+      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: "" });
+      muatAOA(aoa, f.name + (wb.SheetNames.length > 1 ? " (sheet " + sn + ")" : ""));
+    } catch (err) { alert("Gagal membaca file: " + err.message); }
+    e.target.value = "";
+  };
+  rd.readAsArrayBuffer(f);
 });
+
+/* ================= FILTER ================= */
+const uniq = k => [...new Set(DATA.map(d => d[k]))].sort();
+function isiSelect(id, list, pilih) {
+  $(id).innerHTML = ["Semua", ...list].map(v => `<option${v === pilih ? " selected" : ""}>${esc(v)}</option>`).join("");
+}
+function siapkanFilter() {
+  const cab = uniq("branch");
+  isiSelect("fCabang", cab, cab.length === 1 ? cab[0] : "Semua");
+  isiSelect("fDivisi", uniq("div"), "Semua");
+  isiSelect("fTipe", uniq("biz"), "Semua");
+  isiSelect("fSales", uniq("sales"), "Semua");
+  const t = new Date(); $("fTgl").value = t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0");
+  ["kosong"].forEach(i => $(i).style.display = "none");
+  $("filterBar").style.display = $("tabs").style.display = "";
+  document.querySelectorAll("section").forEach(s => s.hidden = false);
+  hitung();
+}
+["fCabang", "fTgl", "fDivisi", "fTipe", "fSales"].forEach(id => $(id).addEventListener("change", hitung));
+
+/* ================= HITUNG ================= */
+const BUCKET = ["Belum jatuh tempo", "1–30 hari", "31–60 hari", "61–90 hari", "91–180 hari", "> 180 hari"];
+const bucketKe = u => u <= 0 ? 0 : u <= 30 ? 1 : u <= 60 ? 2 : u <= 90 ? 3 : u <= 180 ? 4 : 5;
+let SL = [], KR = [], TGL = 0, TANPA_TGL = [];
+
+function baru(nama) { return { nama, total: 0, b: [0, 0, 0, 0, 0, 0], inv: 0, kredit: 0, biz: {} }; }
+function tambah(g, d) {
+  if (d.type === "SL") {
+    if (d.due == null) return;
+    g.total += d.sisa; g.b[d.bk] += d.sisa; if (d.sisa > 0) g.inv++;
+    g.biz[d.biz] = (g.biz[d.biz] || 0) + 1;
+  } else g.kredit += d.sisa;
+}
+function ringkas(g) {
+  g.jt = g.total - g.b[0]; g.l90 = g.b[4] + g.b[5]; g.pjt = g.total ? g.jt / g.total : 0; g.neto = g.total + g.kredit;
+  g.tipe = Object.entries(g.biz).sort((a, b) => b[1] - a[1])[0]?.[0] || "-";
+  return g;
+}
+function kelompok(rows, key) {
+  const m = new Map();
+  for (const d of rows) { const k = d[key]; if (!m.has(k)) m.set(k, baru(k)); tambah(m.get(k), d); }
+  return [...m.values()].map(ringkas);
+}
+
+function hitung() {
+  const f = { branch: $("fCabang").value, div: $("fDivisi").value, biz: $("fTipe").value, sales: $("fSales").value };
+  const [y, mo, d] = $("fTgl").value.split("-").map(Number); TGL = hariKe(y, mo, d);
+  $("judulCabang").textContent = "— " + (f.branch === "Semua" ? "Semua Cabang" : "Cabang " + f.branch) + " · per " + tglTeks(TGL);
+  $("sumber").textContent = "Sumber: " + NAMA_FILE + " · " + angka(DATA.length) + " baris";
+  const rows = DATA.filter(r => (f.branch === "Semua" || r.branch === f.branch) && (f.div === "Semua" || r.div === f.div)
+    && (f.biz === "Semua" || r.biz === f.biz) && (f.sales === "Semua" || r.sales === f.sales));
+  for (const r of rows) { r.umur = r.due == null ? null : TGL - r.due; r.bk = r.umur == null ? -1 : bucketKe(r.umur); }
+  SL = rows.filter(r => r.type === "SL" && r.due != null);
+  TANPA_TGL = rows.filter(r => r.type === "SL" && r.due == null);
+  KR = rows.filter(r => r.type !== "SL");
+  window.ROWS = rows;
+  gambarDashboard(rows); gambarPelanggan(); gambarSalesman(); gambarInvoice();
+}
+
+/* ================= TABEL GENERIK (bisa diurutkan) ================= */
+const SORT = {};
+const KOL_AGING = [
+  { k: "total", l: "Total Piutang", f: rp }, { k: "b0", l: "Belum JT", f: rp }, { k: "b1", l: "1–30", f: rp },
+  { k: "b2", l: "31–60", f: rp }, { k: "b3", l: "61–90", f: rp }, { k: "b4", l: "91–180", f: rp }, { k: "b5", l: "> 180", f: rp },
+  { k: "jt", l: "Jatuh Tempo", f: rp }, { k: "pjt", l: "% JT", f: v => pct(v, 1) }, { k: "l90", l: "Lewat > 90", f: v => v ? `<span class="red">${rp(v)}</span>` : rp(0) },
+  { k: "inv", l: "Jml Invoice", f: angka }, { k: "kredit", l: "Kredit Retur/CN", f: rp }, { k: "neto", l: "Piutang Neto", f: rp }
+];
+const nilai = (r, k) => /^b\d$/.test(k) ? r.b[+k[1]] : r[k];
+
+function tabel(id, kolom, data, opsi = {}) {
+  const s = SORT[id] || opsi.sort;
+  if (s) data = [...data].sort((a, b) => { const x = nilai(a, s.k), y = nilai(b, s.k);
+    return (typeof x === "string" ? x.localeCompare(y) : (x ?? -1e18) - (y ?? -1e18)) * s.d; });
+  const head = "<tr>" + kolom.map(c => `<th class="${c.t ? "" : "n"}" data-k="${c.k}">${c.l}${s && s.k === c.k ? (s.d > 0 ? " ▲" : " ▼") : ""}</th>`).join("") + "</tr>";
+  const max = opsi.max || data.length;
+  const body = data.slice(0, max).map((r, i) => `<tr class="${opsi.klik ? "click" : ""}" data-i="${i}">` +
+    kolom.map(c => `<td class="${c.t ? "" : "n"}">${c.f ? c.f(nilai(r, c.k), r) : esc(nilai(r, c.k))}</td>`).join("") + "</tr>").join("");
+  const tot = opsi.total ? `<tr class="total">` + kolom.map((c, i) => `<td class="${c.t ? "" : "n"}">${i === 0 ? "TOTAL" : (c.t ? "" : (c.f ? c.f(nilai(opsi.total, c.k), opsi.total) : ""))}</td>`).join("") + "</tr>" : "";
+  const el = $(id); el.innerHTML = head + body + tot;
+  el._data = data; el._kolom = kolom;
+  el.querySelectorAll("th").forEach(th => th.onclick = () => {
+    const k = th.dataset.k, cur = SORT[id] || opsi.sort;
+    SORT[id] = { k, d: cur && cur.k === k ? -cur.d : (kolom.find(c => c.k === k).t ? 1 : -1) };
+    tabel(id, kolom, data, opsi);
+  });
+  if (opsi.klik) el.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => opsi.klik(data[+tr.dataset.i]));
+}
+
+/* ================= DASHBOARD ================= */
+const CHART = {};
+function grafik(id, cfg) { if (CHART[id]) CHART[id].destroy(); CHART[id] = new Chart($(id), cfg); }
+
+function gambarDashboard() {
+  const T = ringkas(SL.reduce((g, d) => (tambah(g, d), g), baru("TOTAL")));
+  KR.forEach(d => T.kredit += d.sisa); ringkas(T);
+  const retur = KR.filter(d => d.type === "SC"), lain = KR.filter(d => d.type !== "SC");
+  const sum = a => a.reduce((s, d) => s + d.sisa, 0);
+
+  $("kpis").innerHTML = [
+    ["Total Piutang (Bruto)", rp(T.total), `Invoice SL (${angka(T.inv)} invoice), sebelum retur/CN`, ""],
+    ["Belum Jatuh Tempo", rp(T.b[0]), "Jatuh tempo ≥ tanggal laporan", "ok"],
+    ["Sudah Jatuh Tempo", rp(T.jt), "Lewat jatuh tempo ≥ 1 hari", "warn"],
+    ["% Jatuh Tempo", pct(T.jt, T.total), "Porsi jatuh tempo dari total", "warn"],
+    ["Lewat > 90 Hari", rp(T.l90), "Prioritas penagihan", "bad"],
+    ["Piutang Neto", rp(T.neto), "Bruto + retur/CN (info)", ""]
+  ].map(k => `<div class="kpi ${k[3]}"><div class="t">${k[0]}</div><div class="v">${k[1]}</div><div class="s">${k[2]}</div></div>`).join("");
+
+  const pel = kelompok(SL, "pel").sort((a, b) => b.jt - a.jt);
+  const top10 = pel.slice(0, 10);
+  $("insight").innerHTML = `💡 Jatuh tempo <b>${pct(T.jt, T.total)}</b> dari total • Top 10 pelanggan = <b>${pct(top10.reduce((s, p) => s + p.jt, 0), T.jt)}</b> dari piutang jatuh tempo • Lewat >90 hari <b>${rpM(T.l90)}</b> • Retur/SC belum dialokasi <b>${rp(-sum(retur))}</b>`;
+
+  const cek = [];
+  if (TANPA_TGL.length) cek.push(`⚠ ${angka(TANPA_TGL.length)} invoice SL tanpa AR Due Date yang valid (${rp(sum(TANPA_TGL))}) — tidak masuk aging.`);
+  const tipeAneh = [...new Set(KR.map(d => d.type))].filter(t => t !== "SC" && t !== "CN");
+  if (tipeAneh.length) cek.push(`⚠ Ada tipe AR lain: ${esc(tipeAneh.join(", "))} — dihitung sebagai kredit (info).`);
+  const tanpaBiz = SL.filter(d => d.biz === "(kosong)");
+  if (tanpaBiz.length) cek.push(`⚠ ${rp(sum(tanpaBiz))} piutang tanpa Business Type.`);
+  $("cekData").innerHTML = cek.map(c => `<div class="warnbox">${c}</div>`).join("");
+
+  // Aging
+  const cnt = [0, 0, 0, 0, 0, 0]; SL.forEach(d => d.sisa > 0 && cnt[d.bk]++);
+  $("tAging").innerHTML = `<tr><th>Kategori umur</th><th class="n">Sisa Piutang (Rp)</th><th class="n">% dari Total</th><th class="n">Jml Invoice</th></tr>` +
+    BUCKET.map((b, i) => `<tr class="click" data-b="${i}"><td>${b}</td><td class="n">${rp(T.b[i])}</td><td class="n">${pct(T.b[i], T.total)}</td><td class="n">${angka(cnt[i])}</td></tr>`).join("") +
+    `<tr class="total"><td>TOTAL</td><td class="n">${rp(T.total)}</td><td class="n">100,0%</td><td class="n">${angka(T.inv)}</td></tr>`;
+  $("tAging").querySelectorAll("tr[data-b]").forEach(tr => tr.onclick = () => { $("uInv").value = tr.dataset.b; buka("inv"); gambarInvoice(); });
+  $("tKredit").innerHTML = `<tr><th>Kredit & neto (info)</th><th class="n">Nilai (Rp)</th><th class="n">Jml Dokumen</th></tr>
+    <tr><td>Retur (SC) belum teralokasi</td><td class="n">${rp(sum(retur))}</td><td class="n">${angka(retur.length)}</td></tr>
+    <tr><td>Credit Note (CN) & tipe lain</td><td class="n">${rp(sum(lain))}</td><td class="n">${angka(lain.length)}</td></tr>
+    <tr class="total"><td>Piutang neto = bruto + kredit</td><td class="n">${rp(T.neto)}</td><td></td></tr>`;
+  grafik("cAging", { type: "doughnut",
+    data: { labels: BUCKET, datasets: [{ data: T.b, backgroundColor: ["#27ae60", "#f1c40f", "#f39c12", "#e67e22", "#e74c3c", "#8e1b1b"] }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { position: "right" }, tooltip: { callbacks: { label: c => `${c.label}: ${rp(c.raw)} (${pct(c.raw, T.total)})` } } } } });
+
+  // Top 10
+  tabel("tTop", [
+    { k: "nama", l: "Pelanggan", t: 1, f: esc }, { k: "total", l: "Total Piutang", f: rp }, { k: "jt", l: "Jatuh Tempo", f: rp },
+    { k: "pjt", l: "% JT", f: v => pct(v, 1) }, { k: "l90", l: "Lewat > 90", f: v => v ? `<span class="red">${rp(v)}</span>` : rp(0) }
+  ], top10, { klik: p => rincian("pel", p.nama) });
+
+  // Salesman chart
+  const sal = kelompok(SL, "sales").sort((a, b) => b.jt - a.jt).slice(0, 10);
+  grafik("cSales", { type: "bar",
+    data: { labels: sal.map(s => s.nama), datasets: [
+      { label: "1–90 hari", data: sal.map(s => s.b[1] + s.b[2] + s.b[3]), backgroundColor: "#f39c12" },
+      { label: "> 90 hari", data: sal.map(s => s.l90), backgroundColor: "#c0392b" }] },
+    options: { indexAxis: "y", maintainAspectRatio: false, scales: { x: { stacked: true, ticks: { callback: v => rpM(v) } }, y: { stacked: true } },
+      onClick: (e, el) => el.length && rincian("sales", sal[el[0].index].nama),
+      plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rp(c.raw)}` } } } } });
+
+  // Divisi & tipe bisnis
+  const kolGrup = j => [{ k: "nama", l: j, t: 1, f: esc }, { k: "total", l: "Total Piutang", f: rp }, { k: "b0", l: "Belum JT", f: rp },
+    { k: "jt", l: "Jatuh Tempo", f: rp }, { k: "pjt", l: "% JT", f: v => pct(v, 1) },
+    { k: "l90", l: "Lewat > 90", f: v => v ? `<span class="red">${rp(v)}</span>` : rp(0) }, { k: "inv", l: "Jml Invoice", f: angka }];
+  tabel("tDivisi", kolGrup("Divisi"), kelompok(SL, "div"), { sort: { k: "total", d: -1 }, total: T, klik: g => { $("fDivisi").value = g.nama; hitung(); } });
+  tabel("tTipe", kolGrup("Tipe Bisnis"), kelompok(SL, "biz"), { sort: { k: "total", d: -1 }, total: T, klik: g => { $("fTipe").value = g.nama; hitung(); } });
+}
+
+/* ================= PER PELANGGAN / SALESMAN ================= */
+const UMUR_OPSI = [["all", "Semua"], ["jt", "Ada jatuh tempo"], ["90", "Ada lewat > 90 hari"], ["0", "Belum JT saja"]];
+$("uPel").innerHTML = UMUR_OPSI.map(o => `<option value="${o[0]}">${o[1]}</option>`).join("");
+
+function gambarPelanggan() {
+  const q = $("qPel").value.trim().toLowerCase(), u = $("uPel").value;
+  const semua = kelompok([...SL, ...KR], "pel").filter(p => p.total || p.kredit);
+  const data = semua.filter(p => (!q || p.nama.toLowerCase().includes(q)) &&
+    (u === "all" || (u === "jt" && p.jt > 0) || (u === "90" && p.l90 > 0) || (u === "0" && p.total > 0 && p.jt <= 0)));
+  const T = ringkas(data.reduce((t, p) => { t.total += p.total; p.b.forEach((v, i) => t.b[i] += v); t.inv += p.inv; t.kredit += p.kredit; return t; }, baru("TOTAL")));
+  $("iPel").textContent = `${angka(data.length)} dari ${angka(semua.length)} pelanggan · klik baris untuk rincian invoice`;
+  tabel("tPel", [{ k: "nama", l: "Pelanggan", t: 1, f: esc }, { k: "tipe", l: "Business Type", t: 1, f: esc }, ...KOL_AGING], data,
+    { sort: { k: "total", d: -1 }, total: T, klik: p => rincian("pel", p.nama) });
+}
+function gambarSalesman() {
+  const q = $("qSal").value.trim().toLowerCase();
+  const semua = kelompok([...SL, ...KR], "sales").filter(p => p.total || p.kredit);
+  const data = semua.filter(p => !q || p.nama.toLowerCase().includes(q));
+  const T = ringkas(data.reduce((t, p) => { t.total += p.total; p.b.forEach((v, i) => t.b[i] += v); t.inv += p.inv; t.kredit += p.kredit; return t; }, baru("TOTAL")));
+  $("iSal").textContent = `${angka(data.length)} salesman · klik baris untuk rincian invoice`;
+  tabel("tSal", [{ k: "nama", l: "Salesman", t: 1, f: esc }, ...KOL_AGING], data, { sort: { k: "jt", d: -1 }, total: T, klik: p => rincian("sales", p.nama) });
+}
+$("qPel").addEventListener("input", gambarPelanggan); $("uPel").addEventListener("change", gambarPelanggan);
+$("qSal").addEventListener("input", gambarSalesman);
+
+/* ================= CARI INVOICE ================= */
+$("uInv").innerHTML = `<option value="all">Semua</option><option value="jt">Sudah jatuh tempo</option>` + BUCKET.map((b, i) => `<option value="${i}">${b}</option>`).join("") + `<option value="kr">Retur/CN (kredit)</option>`;
+const KOL_INV = [
+  { k: "arNo", l: "No AR", t: 1, f: esc }, { k: "type", l: "Tipe", t: 1, f: esc }, { k: "pel", l: "Pelanggan", t: 1, f: esc },
+  { k: "arDate", l: "Tgl AR", f: tglTeks }, { k: "due", l: "Jatuh Tempo", f: tglTeks },
+  { k: "umur", l: "Umur (hari)", f: v => v == null ? "-" : v > 90 ? `<span class="red">${v}</span>` : v },
+  { k: "sisa", l: "Sisa (Rp)", f: rp }, { k: "sales", l: "Salesman", t: 1, f: esc }, { k: "coll", l: "Collector", t: 1, f: esc }, { k: "biz", l: "Business Type", t: 1, f: esc }
+];
+function gambarInvoice() {
+  const q = $("qInv").value.trim().toLowerCase(), u = $("uInv").value;
+  let data = u === "kr" ? KR : SL.filter(d => d.sisa !== 0);
+  if (u === "jt") data = data.filter(d => d.umur > 0); else if (/^\d$/.test(u)) data = data.filter(d => d.bk === +u);
+  if (q) data = data.filter(d => (d.arNo + " " + d.pel + " " + d.coll).toLowerCase().includes(q));
+  const tot = data.reduce((s, d) => s + d.sisa, 0);
+  $("iInv").textContent = `${angka(data.length)} dokumen · total ${rp(tot)}` + (data.length > 1000 ? " · menampilkan 1.000 teratas (persempit pencarian)" : "");
+  tabel("tInv", KOL_INV, data, { sort: { k: "umur", d: -1 }, max: 1000 });
+}
+$("qInv").addEventListener("input", gambarInvoice); $("uInv").addEventListener("change", gambarInvoice);
+
+/* ================= RINCIAN (POPUP) ================= */
+function rincian(kunci, nama) {
+  const rows = [...SL, ...KR].filter(d => d[kunci] === nama);
+  const g = ringkas(rows.reduce((t, d) => (tambah(t, d), t), baru(nama)));
+  $("mJudul").textContent = (kunci === "pel" ? "👥 " : "🧑‍💼 ") + nama;
+  $("mKpi").innerHTML = [["Total Piutang", rp(g.total), ""], ["Jatuh Tempo", rp(g.jt) + " (" + pct(g.jt, g.total) + ")", "warn"],
+    ["Lewat > 90 Hari", rp(g.l90), "bad"], ["Retur/CN", rp(g.kredit), ""], ["Jml Invoice", angka(g.inv), ""]]
+    .map(k => `<div class="kpi ${k[2]}"><div class="t">${k[0]}</div><div class="v">${k[1]}</div></div>`).join("");
+  tabel("tModal", KOL_INV.filter(c => c.k !== kunci), rows, { sort: { k: "umur", d: -1 } });
+  $("modal").classList.add("on");
+}
+function tutup() { $("modal").classList.remove("on"); }
+document.addEventListener("keydown", e => e.key === "Escape" && tutup());
+
+/* ================= TAB & EKSPOR ================= */
+function buka(t) {
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === t));
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => buka(b.dataset.tab));
+
+function ekspor(jenis) {
+  const id = { pel: "tPel", sal: "tSal", inv: "tInv", modal: "tModal" }[jenis], el = $(id);
+  if (!el._data) return;
+  const bersih = v => typeof v === "number" ? Math.round(v * 1000) / 1000 : v;
+  const out = el._data.map(r => Object.fromEntries(el._kolom.map(c => {
+    let v = nilai(r, c.k);
+    if (c.k === "arDate" || c.k === "due") v = tglTeks(v);
+    return [c.l, bersih(v)];
+  })));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(out), "Data");
+  XLSX.writeFile(wb, `piutang_${jenis}_${$("fTgl").value}.xlsx`);
+}
+
+/* ================= DATA CONTOH (untuk latihan) ================= */
+function pakaiContoh() {
+  let seed = 7; const acak = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pilih = a => a[Math.floor(acak() * a.length)];
+  const pel = [["APOTEK SEHAT SENTOSA", "APOTEK", "PHARMASI"], ["RSUD KOTA CONTOH", "RUMAH SAKIT PEMERINTAH", "PHARMASI"],
+    ["MINIMARKET MAJU JAYA", "MODERN TRADE NASIONAL", "CONSUMER"], ["TOKO OBAT BERKAH", "TOKO OBAT BERIZIN", "PHARMASI"],
+    ["RS UMUM MEDIKA", "RUMAH SAKIT SWASTA", "PHARMASI"], ["SWALAYAN NUSANTARA", "MODERN TRADE REGIONAL", "CONSUMER"],
+    ["KLINIK PRIMA HUSADA", "INSTALASI FARMASI KLINIK", "PHARMASI"], ["TOKO KOSMETIK CANTIK", "TOKO KOSMETIKA", "CONSUMER"],
+    ["PT GROSIR ABADI", "GROSIR", "CONSUMER"], ["APOTEK KELUARGA", "APOTEK", "PHARMASI"], ["RS HARAPAN BUNDA", "RUMAH SAKIT IBU DAN ANAK", "PHARMASI"],
+    ["TOKO ALKES MANDIRI", "TOKO ALKES", "PHARMASI"], ["RETAIL SEJAHTERA", "RETAIL", "CONSUMER"], ["PBF SARI FARMA", "PBF", "PHARMASI"]];
+  const sales = ["ANDI", "BUDI", "CITRA", "DEDI", "EKA", "FAJAR"], coll = ["KOLEKTOR 1", "KOLEKTOR 2", "KOLEKTOR 3"];
+  const t = new Date(), hariIni = hariKe(t.getFullYear(), t.getMonth() + 1, t.getDate());
+  const aoa = [["No", "Branch", "Customer Name", "AR No", "AR Date", "AR Due Date", "TOP", "AR Type", "Salesman Name", "Division", "Business Type", "Collector", "Site Name", "Amount_Due_Remaining_Curr"]];
+  for (let i = 1; i <= 900; i++) {
+    const p = pilih(pel), top = pilih([30, 45, 60]), umur = Math.floor(Math.pow(acak(), 2.2) * 330) - 60;
+    const due = hariIni - umur, ar = due - top, sc = acak() < 0.1;
+    aoa.push([i, "Contoh", p[0], "40020726" + String(1000000 + i), ar + 25569, due + 25569, top + " HARI", sc ? "SC" : "SL",
+      pilih(sales), p[2], p[1], pilih(coll), p[0], (sc ? -0.08 : 1) * Math.round((acak() * 25 + 0.5) * 1e6)]);
+  }
+  muatAOA(aoa, "DATA CONTOH (acak)");
+}
 </script>
 </body>
 </html>

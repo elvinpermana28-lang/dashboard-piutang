@@ -532,18 +532,28 @@ function bukaDB() {
   return new Promise((ok, gagal) => { const r = indexedDB.open("monitoring_piutang", 1);
     r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => gagal(r.error); });
 }
+let STATUS_SIMPAN = "";
 async function simpanData() {
   if (DEMO) return;
-  try { const db = await bukaDB(); const tx = db.transaction("kv", "readwrite");
-    tx.objectStore("kv").put({ DATA, TK_RAW, NAMA_FILE, NAMA_TK, waktu: new Date().toLocaleString("id-ID") }, "data");
-    $("btnHapus").style.display = ""; } catch (e) { console.warn("Gagal menyimpan data", e); }
+  try {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    const db = await bukaDB();
+    await new Promise((ok, gagal) => { const tx = db.transaction("kv", "readwrite");
+      tx.objectStore("kv").put({ DATA, TK_RAW, NAMA_FILE, NAMA_TK, waktu: new Date().toLocaleString("id-ID") }, "data");
+      tx.oncomplete = ok; tx.onerror = () => gagal(tx.error); tx.onabort = () => gagal(tx.error); });
+    $("btnHapus").style.display = ""; STATUS_SIMPAN = " · 💾 tersimpan di perangkat ini";
+  } catch (e) {
+    STATUS_SIMPAN = " · ⚠ TIDAK tersimpan di perangkat ini";
+    alert("⚠ Data tidak bisa disimpan di browser ini, jadi akan hilang saat dimuat ulang.\n\nPenyebab umum: mode samaran/incognito, browser di dalam aplikasi (WhatsApp/Instagram/Telegram), atau memori HP penuh.\nBuka web lewat Chrome/Safari biasa.\n\nDetail: " + (e && e.message || e));
+  }
+  if (DATA.length) $("sumber").textContent = $("sumber").textContent.replace(/ · (💾|⚠).*$/, "") + STATUS_SIMPAN;
 }
 async function muatTersimpan() {
   try { const db = await bukaDB();
     const v = await new Promise(ok => { const r = db.transaction("kv").objectStore("kv").get("data"); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); });
     if (!v || !v.DATA || !v.DATA.length) return;
     DATA = v.DATA; TK_RAW = v.TK_RAW || []; NAMA_FILE = v.NAMA_FILE + " · tersimpan " + v.waktu; NAMA_TK = v.NAMA_TK || "";
-    bangunPeta(); $("btnHapus").style.display = ""; siapkanFilter();
+    bangunPeta(); $("btnHapus").style.display = ""; STATUS_SIMPAN = " · 💾 tersimpan di perangkat ini"; siapkanFilter();
   } catch (e) { console.warn("Gagal memuat data tersimpan", e); }
 }
 async function hapusTersimpan() {
@@ -584,8 +594,9 @@ $("file").addEventListener("change", e => {
     const sTK = wb.SheetNames.find(n => norm(n) === "datatarget ku") || wb.SheetNames.find(n => n !== sData && cariHeader(aoaDari(wb, n), ["ar no", "outstanding_value"]) >= 0);
     if (sTK) muatTK(aoaDari(wb, sTK), f.name + " · sheet " + sTK);
     imporSetelan(wb);
-    simpanData();
+    STATUS_SIMPAN = " · ⏳ menyimpan...";
     siapkanFilter();
+    simpanData();
   });
 });
 $("fileTK").addEventListener("change", e => {
@@ -654,7 +665,7 @@ function hitung() {
   const f = { branch: $("fCabang").value, div: $("fDivisi").value, biz: $("fTipe").value, sales: $("fSales").value };
   TGL = dariIso($("fTgl").value);
   $("judulCabang").textContent = "— " + (f.branch === "Semua" ? "Semua Cabang" : "Cabang " + f.branch) + " · per " + tglTeks(TGL);
-  $("sumber").textContent = "Data: " + NAMA_FILE + " · " + angka(DATA.length) + " baris" + (TK_RAW.length ? " · Target KU: " + NAMA_TK : " · Target KU: belum dimuat");
+  $("sumber").textContent = "Data: " + NAMA_FILE + " · " + angka(DATA.length) + " baris" + (TK_RAW.length ? " · Target KU: " + NAMA_TK : " · Target KU: belum dimuat") + (DEMO ? " · data contoh (tidak disimpan)" : STATUS_SIMPAN);
   for (const r of DATA) { r.umur = r.due == null ? null : TGL - r.due; r.bk = r.umur == null ? -1 : bucketKe(r.umur); }
   BR = DATA.filter(r => f.branch === "Semua" || r.branch === f.branch);
   const rows = BR.filter(r => (f.div === "Semua" || r.div === f.div) && (f.biz === "Semua" || r.biz === f.biz) && (f.sales === "Semua" || r.sales === f.sales));
@@ -695,7 +706,7 @@ const kpiHtml = list => list.map(k => `<div class="kpi ${k[3] || ""}"><div class
    DASHBOARD, PER PELANGGAN, PER SALESMAN, CARI INVOICE
    ===================================================================== */
 const CHART = {};
-function grafik(id, cfg) { if (CHART[id]) CHART[id].destroy(); CHART[id] = new Chart($(id), cfg); }
+function grafik(id, cfg) { if (!window.Chart) return; try { if (CHART[id]) CHART[id].destroy(); CHART[id] = new Chart($(id), cfg); } catch (e) { console.warn(e); } }
 const sumSisa = a => a.reduce((s, d) => s + d.sisa, 0);
 
 function gambarDashboard() {

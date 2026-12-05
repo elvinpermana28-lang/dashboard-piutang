@@ -226,9 +226,10 @@
   <!-- ============ RINCIAN SC ============ -->
   <section id="rsc" hidden>
     <div class="tools">
-      <label class="f">PELANGGAN ▸ (ketik sebagian nama lalu pilih)<input class="search" id="rscPel" list="dlScPel" style="min-width:380px"></label>
-      <datalist id="dlScPel"></datalist>
+      <label class="f">🔎 Cari pelanggan / No SC / invoice asal<input class="search" id="rscPel" placeholder="ketik sebagian nama..." style="min-width:380px"></label>
+      <button class="btn sm" onclick="$('rscPel').value='';gambarRincianSC()">✖ Reset</button>
       <button class="btn sm" onclick="ekspor('tRsc')">⬇ Ekspor Excel</button>
+      <span class="info" id="iRsc"></span>
     </div>
     <div class="kpis" id="rscK"></div><br>
     <h3>DAFTAR DOKUMEN SC</h3>
@@ -1045,7 +1046,6 @@ function gambarSC() {
     ST.map(s => { const a = SCP.filter(g => g.status === s[1]); return `<tr class="click" data-s="${s[1]}"><td>${s[0]} ${s[1]}</td><td class="n">${angka(a.length)}</td><td class="n">${rp(a.reduce((x, g) => x + g.nilai, 0))}</td></tr>`; }).join("") +
     `<tr class="total"><td>Total</td><td class="n">${angka(SCP.length)}</td><td class="n">${rp(tot)}</td></tr>`;
   $("tScStatus").querySelectorAll("tr[data-s]").forEach(tr => tr.onclick = () => { $("sSc").value = tr.dataset.s; tabelSC(); });
-  $("dlScPel").innerHTML = SCP.sort((a, b) => b.nilai - a.nilai).map(g => `<option value="${esc(g.nama)}">`).join("");
   tabelSC();
 }
 function tabelSC() {
@@ -1061,23 +1061,28 @@ function tabelSC() {
 $("qSc").addEventListener("input", tabelSC); $("sSc").addEventListener("change", tabelSC);
 
 function gambarRincianSC() {
-  let nama = $("rscPel").value.trim();
-  if (!nama && SCP.length) { nama = SCP[0].nama; $("rscPel").value = nama; }
-  const docs = BR.filter(r => r.pel === nama && r.type !== "SL" && r.sisa < 0);
-  const sisaPel = BR.filter(r => r.pel === nama && r.type === "SL").reduce((s, r) => s + r.sisa, 0);
+  const q = $("rscPel").value.trim().toLowerCase();
+  const sisaPelMap = new Map(); for (const r of BR) if (r.type === "SL") sisaPelMap.set(r.pel, (sisaPelMap.get(r.pel) || 0) + r.sisa);
   const sisaAR = new Map(); for (const r of DATA) if (r.type === "SL") sisaAR.set(r.arNo, (sisaAR.get(r.arNo) || 0) + r.sisa);
-  const rows = docs.map(r => { const sa = r.ref ? (sisaAR.get(r.ref) || 0) : 0;
-    return { arNo: r.arNo, tgl: r.arDate, umur: r.arDate == null ? null : TGL - r.arDate, nilai: -r.sisa, ref: r.ref || "", sa,
-      status: sa > 0 ? "Potong ke invoice asal" : sisaPel > 0 ? "Invoice asal lunas: potong ke invoice lain" : "Tidak ada invoice terbuka: refund / offset", review: r.review || "-" }; });
+  const semua = BR.filter(r => r.type !== "SL" && r.sisa < 0).map(r => {
+    const sa = r.ref ? (sisaAR.get(r.ref) || 0) : 0, sp = sisaPelMap.get(r.pel) || 0;
+    return { pel: r.pel, arNo: r.arNo, tgl: r.arDate, umur: r.arDate == null ? null : TGL - r.arDate, nilai: -r.sisa, ref: r.ref || "", sa,
+      status: sa > 0 ? "Potong ke invoice asal" : sp > 0 ? "Invoice asal lunas: potong ke invoice lain" : "Tidak ada invoice terbuka: refund / offset", review: r.review || "-" };
+  });
+  const rows = q ? semua.filter(r => (r.pel + " " + r.arNo + " " + r.ref).toLowerCase().includes(q)) : semua;
+  const pels = new Set(rows.map(r => r.pel));
   const tot = rows.reduce((s, r) => s + r.nilai, 0), asal = rows.filter(r => r.sa > 0).reduce((s, r) => s + r.nilai, 0);
-  $("rscK").innerHTML = nama ? kpiHtml([["Jumlah Dokumen SC", angka(rows.length), "Dokumen retur/CN terbuka"], ["Total Nilai SC", rp(tot), "Retur/CN belum dipotong ke pelanggan", "warn"],
+  const sisaPel = [...pels].reduce((s, n) => s + (sisaPelMap.get(n) || 0), 0), cukup = sisaPel >= tot;
+  $("iRsc").textContent = `${angka(rows.length)} dokumen · ${angka(pels.size)} pelanggan` + (pels.size === 1 ? " · " + [...pels][0] : "");
+  $("rscK").innerHTML = kpiHtml([["Jumlah Dokumen SC", angka(rows.length), `Dokumen retur/CN terbuka · ${angka(pels.size)} pelanggan`], ["Total Nilai SC", rp(tot), "Retur/CN belum dipotong ke pelanggan", "warn"],
     ["Bisa Dipotong ke Invoice Asal", rp(asal), pct(asal, tot) + " dari total SC — invoice asal masih terbuka", "blue"],
-    ["Sisa Invoice Terbuka Pelanggan", rp(sisaPel), sisaPel >= tot ? "✔ Cukup untuk memotong semua SC" : "⚠ Tidak cukup — sisanya refund / offset", sisaPel >= tot ? "ok" : "bad"]]) : "";
-  tabel("tRsc", [{ k: "arNo", l: "No SC", t: 1, f: esc }, { k: "tgl", l: "Tgl SC", f: tglTeks }, { k: "umur", l: "Umur (hari)", f: v => v == null ? "-" : angka(v) },
+    ["Sisa Invoice Terbuka Pelanggan", rp(sisaPel), cukup ? "✔ Cukup untuk memotong semua SC" : "⚠ Tidak cukup — sisanya refund / offset", cukup ? "ok" : "bad"]]);
+  tabel("tRsc", [{ k: "pel", l: "Pelanggan", t: 1, f: esc }, { k: "arNo", l: "No SC", t: 1, f: esc }, { k: "tgl", l: "Tgl SC", f: tglTeks }, { k: "umur", l: "Umur (hari)", f: v => v == null ? "-" : v > 90 ? `<span class="red">${angka(v)}</span>` : angka(v) },
     { k: "nilai", l: "Nilai SC (Rp)", f: rp }, { k: "ref", l: "Invoice Asal", t: 1, f: esc }, { k: "sa", l: "Sisa Invoice Asal (Rp)", f: rp },
-    { k: "status", l: "Status", t: 1 }, { k: "review", l: "Catatan Review", t: 1, f: esc }], rows, { sort: { k: "tgl", d: 1 } });
+    { k: "status", l: "Status", t: 1 }, { k: "review", l: "Catatan Review", t: 1, f: esc }], rows,
+    { sort: { k: "nilai", d: -1 }, max: 2000, klik: r => { $("rscPel").value = r.pel; gambarRincianSC(); } });
 }
-$("rscPel").addEventListener("change", gambarRincianSC);
+$("rscPel").addEventListener("input", gambarRincianSC);
 
 /* =====================================================================
    TAB INPUT KU

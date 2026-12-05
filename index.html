@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Piutang</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, sans-serif; background: #eef2f7; color: #1e293b; font-size: 14px; }
+  header { background: #1f3b64; color: #fff; padding: 18px 24px; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 6px 0 0; font-size: 12px; opacity: .8; }
+  .badge { display: inline-block; background: #f59e0b; color: #000; font-size: 11px; font-weight: bold; padding: 2px 8px; border-radius: 10px; margin-left: 8px; vertical-align: middle; }
+  main { padding: 16px; max-width: 1280px; margin: auto; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .kpi { background: #fff; border-radius: 8px; padding: 14px; border-top: 4px solid #1f3b64; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .kpi.warn { border-top-color: #e67e22; } .kpi.bad { border-top-color: #c0392b; } .kpi.ok { border-top-color: #27ae60; }
+  .kpi .t { font-size: 11px; font-weight: bold; color: #64748b; text-transform: uppercase; }
+  .kpi .v { font-size: 20px; font-weight: bold; margin: 6px 0 4px; }
+  .kpi .s { font-size: 11px; color: #64748b; }
+  .insight { background: #fff8e1; border-left: 4px solid #f59e0b; padding: 10px 14px; margin: 12px 0; border-radius: 4px; font-size: 13px; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin-top: 12px; }
+  .box { background: #fff; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); overflow-x: auto; }
+  .box h2 { font-size: 14px; margin: 0 0 12px; color: #1f3b64; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { background: #1f3b64; color: #fff; padding: 8px; text-align: left; font-weight: normal; white-space: nowrap; }
+  td { padding: 7px 8px; border-bottom: 1px solid #e2e8f0; }
+  tr.total td { font-weight: bold; background: #f1f5f9; }
+  .n { text-align: right; white-space: nowrap; }
+  .red { color: #c0392b; font-weight: bold; }
+  .chart { position: relative; height: 280px; }
+  footer { text-align: center; font-size: 12px; color: #64748b; padding: 20px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📊 DASHBOARD PIUTANG — <span id="cabang"></span> · PER <span id="tanggal"></span><span class="badge">DATA CONTOH</span></h1>
+  <p>Piutang BRUTO = invoice (AR Type SL), sisa piutang; retur/CN terpisah · Umur = tanggal laporan – AR Due Date</p>
+</header>
+
+<main>
+  <div class="kpis" id="kpis"></div>
+  <div class="insight" id="insight"></div>
+
+  <div class="row">
+    <div class="box">
+      <h2>1. UMUR PIUTANG (AGING) – dihitung dari tanggal jatuh tempo</h2>
+      <table id="tAging"></table>
+      <br>
+      <table id="tKredit"></table>
+    </div>
+    <div class="box">
+      <h2>◔ KOMPOSISI UMUR PIUTANG</h2>
+      <div class="chart"><canvas id="cAging"></canvas></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="box">
+      <h2>2. 10 PELANGGAN DENGAN PIUTANG JATUH TEMPO TERBESAR</h2>
+      <table id="tTop"></table>
+    </div>
+    <div class="box">
+      <h2>💸 KU MINGGUAN — TARGET vs PLAN vs REALISASI</h2>
+      <div class="chart"><canvas id="cKU"></canvas></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="box"><h2>3. PIUTANG PER DIVISI</h2><table id="tDivisi"></table></div>
+  </div>
+
+  <div class="row">
+    <div class="box"><h2>4. PIUTANG PER TIPE BISNIS</h2><table id="tTipe"></table></div>
+  </div>
+
+  <div class="row">
+    <div class="box">
+      <h2>6. KLAIM PRINSIPAL (potongan promo/retur)</h2>
+      <table id="tKlaim"></table>
+    </div>
+    <div class="box">
+      <h2>🧾 SISA TERBUKA PER PRINSIPAL</h2>
+      <div class="chart"><canvas id="cKlaim"></canvas></div>
+    </div>
+  </div>
+</main>
+
+<footer>Semua angka & nama di halaman ini adalah DATA CONTOH untuk latihan.</footer>
+
+<script>
+/* =========================================================
+   DATA CONTOH — ubah angka/nama di bagian ini saja.
+   Total, %, dan grafik dihitung otomatis.
+   ========================================================= */
+const INFO = { cabang: "Cabang Contoh", tanggal: "05 Des 2026" };
+
+// [kategori, sisa piutang (Rp), jumlah invoice]
+const AGING = [
+  ["Belum jatuh tempo", 8200000000, 2300],
+  ["1–30 hari",         1550000000,  560],
+  ["31–60 hari",         610000000,  150],
+  ["61–90 hari",         500000000,  130],
+  ["91–180 hari",        990000000,  250],
+  ["> 180 hari",         940000000,  350]
+];
+
+// Kredit (nilai negatif)
+const KREDIT = { retur: [-175000000, 450], cn: [-50000, 1] };
+
+// Target KU bulan ini
+const KU = { target: 7500000000, realisasi: 1400000000 };
+
+// KU mingguan: [minggu, target, plan, realisasi]
+const KU_MINGGUAN = [
+  ["Minggu 1", 1900000000, 1800000000, 1400000000],
+  ["Minggu 2", 1900000000, 1850000000, 0],
+  ["Minggu 3", 1850000000, 1900000000, 0],
+  ["Minggu 4", 1850000000, 1950000000, 0]
+];
+
+// [pelanggan, total piutang, jatuh tempo, lewat >90 hari]
+const TOP10 = [
+  ["MINIMARKET MAJU JAYA",   1050000000, 660000000, 330000000],
+  ["APOTEK SEHAT SENTOSA",    300000000, 300000000, 300000000],
+  ["SWALAYAN NUSANTARA",      730000000, 265000000, 120000000],
+  ["RSUD KOTA CONTOH",        310000000, 185000000, 100000000],
+  ["RSUD KABUPATEN CONTOH",   470000000, 180000000,    500000],
+  ["RS UMUM MEDIKA",          150000000, 148000000,  12000000],
+  ["RSUD KABUPATEN SEJAHTERA",665000000, 143000000,         0],
+  ["PT GROSIR ABADI",         177000000, 114000000,  65000000],
+  ["PT TOKO KESEHATAN PRIMA", 300000000, 108000000,         0],
+  ["RS HARAPAN BUNDA",        108000000, 108000000, 100000000]
+];
+
+// [divisi, belum JT, jatuh tempo, lewat >90, jml invoice]
+const DIVISI = [
+  ["PHARMASI", 5300000000, 2500000000,  880000000, 2090],
+  ["CONSUMER", 2900000000, 2090000000, 1050000000, 1650]
+];
+
+// [tipe bisnis, belum JT, jatuh tempo, lewat >90, jml invoice]
+const TIPE = [
+  ["RUMAH SAKIT PEMERINTAH",  2450000000, 620000000, 118000000,  170],
+  ["MODERN TRADE NASIONAL",   1050000000,1220000000, 620000000,  550],
+  ["APOTEK",                  1000000000, 920000000, 505000000, 1410],
+  ["RUMAH SAKIT SWASTA",      1170000000, 525000000, 170000000,  415],
+  ["TOKO ALKES",              1330000000, 137000000,  28000000,   28],
+  ["INSTALASI FARMASI KLINIK", 590000000, 262000000,  45000000,  265],
+  ["RETAIL",                   126000000, 296000000, 179000000,  165],
+  ["PBF",                      161000000,  90000000,  39000000,   50],
+  ["LAINNYA",                  323000000, 520000000, 226000000,  687]
+];
+
+// [prinsipal, faktur klaim, masih terbuka, sisa terbuka, belum ada ket., disetujui tapi terbuka, lewat 90 hr]
+const KLAIM = [
+  ["PRINSIPAL A", 75, 70, 107000000,        0, 48000000, 102000000],
+  ["PRINSIPAL B", 37, 23,  40000000,        0, 14000000,  40000000],
+  ["PRINSIPAL C", 12, 12,  18000000,        0,  2200000,  18000000],
+  ["PRINSIPAL D",  5,  5,   9200000,        0,  6100000,   9200000],
+  ["BELUM JELAS", 60, 58,  89000000, 30000000,  5500000,  84000000]
+];
+
+/* ================= PROSES (tidak perlu diubah) ================= */
+const rp  = n => n === 0 ? "Rp -" : "Rp " + Math.round(n).toLocaleString("id-ID");
+const rpM = n => "Rp" + (n / 1e9).toLocaleString("id-ID", { maximumFractionDigits: 2 }) + " M";
+const pct = (a, b) => b ? (a / b * 100).toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%" : "0,0%";
+const sum = (arr, i) => arr.reduce((a, r) => a + r[i], 0);
+const $ = id => document.getElementById(id);
+const tabel = (id, head, rows) => {
+  $(id).innerHTML = "<tr>" + head.map((h, i) => `<th class="${i ? "n" : ""}">${h}</th>`).join("") + "</tr>" +
+    rows.map(r => `<tr class="${r.cls || ""}">` + r.map((c, i) => `<td class="${i ? "n" : ""}">${c}</td>`).join("") + "</tr>").join("");
+};
+
+$("cabang").textContent = INFO.cabang;
+$("tanggal").textContent = INFO.tanggal;
+
+const total = sum(AGING, 1), inv = sum(AGING, 2);
+const belum = AGING[0][1], jt = total - belum;
+const lewat90 = AGING[4][1] + AGING[5][1];
+
+// KPI
+$("kpis").innerHTML = [
+  ["Total Piutang (Bruto)", rp(total), `Invoice SL (${inv.toLocaleString("id-ID")} invoice)`, ""],
+  ["Belum Jatuh Tempo", rp(belum), "Jatuh tempo ≥ tanggal laporan", "ok"],
+  ["Sudah Jatuh Tempo", rp(jt), "Lewat jatuh tempo ≥ 1 hari", "warn"],
+  ["% Jatuh Tempo", pct(jt, total), "Porsi jatuh tempo dari total", "warn"],
+  ["Lewat > 90 Hari", rp(lewat90), "Prioritas penagihan", "bad"],
+  ["KU vs Target (Bulan)", pct(KU.realisasi, KU.target), `${rpM(KU.realisasi)} dari ${rpM(KU.target)}`, ""]
+].map(k => `<div class="kpi ${k[3]}"><div class="t">${k[0]}</div><div class="v">${k[1]}</div><div class="s">${k[2]}</div></div>`).join("");
+
+const top10JT = sum(TOP10, 2);
+$("insight").innerHTML = `💡 Jatuh tempo <b>${pct(jt, total)}</b> dari total • Top 10 pelanggan = <b>${pct(top10JT, jt)}</b> dari piutang jatuh tempo • Lewat >90 hari <b>${rpM(lewat90)}</b> • Retur/SC belum dialokasi <b>${rp(-KREDIT.retur[0])}</b>`;
+
+// 1. Aging
+tabel("tAging", ["Kategori umur", "Sisa Piutang (Rp)", "% dari Total", "Jml Invoice"], [
+  ...AGING.map(a => [a[0], rp(a[1]), pct(a[1], total), a[2].toLocaleString("id-ID")]),
+  Object.assign(["TOTAL", rp(total), "100,0%", inv.toLocaleString("id-ID")], { cls: "total" })
+]);
+tabel("tKredit", ["Kredit & neto (info)", "Nilai (Rp)", "Jml Dokumen"], [
+  ["Retur (SC) belum teralokasi", rp(KREDIT.retur[0]), KREDIT.retur[1]],
+  ["Credit Note (CN) & tipe lain", rp(KREDIT.cn[0]), KREDIT.cn[1]],
+  Object.assign(["Piutang neto = bruto + kredit", rp(total + KREDIT.retur[0] + KREDIT.cn[0]), ""], { cls: "total" })
+]);
+new Chart($("cAging"), {
+  type: "doughnut",
+  data: { labels: AGING.map(a => a[0]), datasets: [{ data: AGING.map(a => a[1]),
+    backgroundColor: ["#27ae60", "#f1c40f", "#f39c12", "#e67e22", "#e74c3c", "#8e1b1b"] }] },
+  options: { maintainAspectRatio: false, plugins: { legend: { position: "right" },
+    tooltip: { callbacks: { label: c => `${c.label}: ${rp(c.raw)} (${pct(c.raw, total)})` } } } }
+});
+
+// 2. Top 10
+tabel("tTop", ["#", "Pelanggan", "Total Piutang", "Jatuh Tempo", "% JT", "Lewat > 90 hari"],
+  TOP10.map((t, i) => [i + 1, t[0], rp(t[1]), rp(t[2]), pct(t[2], t[1]), t[3] ? `<span class="red">${rp(t[3])}</span>` : rp(0)])
+);
+$("tTop").querySelectorAll("tr").forEach(tr => tr.children[1] && (tr.children[1].className = ""));
+
+// KU mingguan
+new Chart($("cKU"), {
+  type: "bar",
+  data: { labels: KU_MINGGUAN.map(k => k[0]), datasets: [
+    { label: "Target", data: KU_MINGGUAN.map(k => k[1]), backgroundColor: "#94a3b8" },
+    { label: "Plan", data: KU_MINGGUAN.map(k => k[2]), backgroundColor: "#3b82f6" },
+    { label: "Realisasi", data: KU_MINGGUAN.map(k => k[3]), backgroundColor: "#27ae60" }
+  ] },
+  options: { maintainAspectRatio: false, scales: { y: { ticks: { callback: v => rpM(v) } } },
+    plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${rp(c.raw)}` } } } }
+});
+
+// 3 & 4. Divisi dan Tipe bisnis
+function tabelGrup(id, judul, data) {
+  const rows = data.map(d => { const t = d[1] + d[2];
+    return [d[0], rp(t), rp(d[1]), rp(d[2]), pct(d[2], t), rp(d[3]), d[4].toLocaleString("id-ID")]; });
+  const b = sum(data, 1), j = sum(data, 2);
+  rows.push(Object.assign(["TOTAL", rp(b + j), rp(b), rp(j), pct(j, b + j), rp(sum(data, 3)), sum(data, 4).toLocaleString("id-ID")], { cls: "total" }));
+  tabel(id, [judul, "Total Piutang", "Belum JT", "Jatuh Tempo", "% Jatuh Tempo", "Lewat > 90 hari", "Jml Invoice"], rows);
+}
+tabelGrup("tDivisi", "Divisi", DIVISI);
+tabelGrup("tTipe", "Tipe Bisnis", TIPE);
+
+// 6. Klaim prinsipal
+tabel("tKlaim", ["Prinsipal", "Faktur klaim", "Masih terbuka", "Sisa terbuka", "Belum ada ket.", "Disetujui tapi terbuka", "Lewat 90 hr"], [
+  ...KLAIM.map(k => [k[0], k[1], k[2], rp(k[3]), rp(k[4]), rp(k[5]), rp(k[6])]),
+  Object.assign(["TOTAL", sum(KLAIM, 1), sum(KLAIM, 2), rp(sum(KLAIM, 3)), rp(sum(KLAIM, 4)), rp(sum(KLAIM, 5)), rp(sum(KLAIM, 6))], { cls: "total" })
+]);
+new Chart($("cKlaim"), {
+  type: "bar",
+  data: { labels: KLAIM.map(k => k[0]), datasets: [{ data: KLAIM.map(k => k[3]), backgroundColor: "#1f3b64" }] },
+  options: { indexAxis: "y", maintainAspectRatio: false, plugins: { legend: { display: false },
+    tooltip: { callbacks: { label: c => rp(c.raw) } } } }
+});
+</script>
+</body>
+</html>

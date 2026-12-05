@@ -1,12 +1,12 @@
 // Service worker: membuat web bisa di-install sebagai aplikasi & tetap terbuka saat offline.
 // Data piutang TIDAK disimpan di sini — hanya file tampilan & library.
-const CACHE = "piutang-v3";
-const PRECACHE = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./logo.png",
+const CACHE = "piutang-v4";
+const PRECACHE = ["./", "./index.html", "./manifest.webmanifest", "./pv-icon-192.png", "./pv-icon-512.png", "./logo.png",
   "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js",
   "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(PRECACHE.map(u => c.add(u)))));
+  e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(PRECACHE.map(u => c.add(new Request(u, { cache: "reload" }))))));
   self.skipWaiting();
 });
 self.addEventListener("activate", e => {

@@ -162,6 +162,7 @@
       <button class="btn sm" onclick="ekspor('tInv')">⬇ Ekspor Excel</button>
       <span class="info" id="iInv"></span>
     </div>
+    <div class="kpis" id="kInv" style="margin-bottom:10px"></div>
     <div class="scroll"><table id="tInv"></table></div>
   </section>
 
@@ -724,17 +725,21 @@ $("qPel").addEventListener("input", gambarPelanggan); $("uPel").addEventListener
 $("uInv").innerHTML = `<option value="all">Semua</option><option value="jt">Sudah jatuh tempo</option>` + BUCKET.map((b, i) => `<option value="${i}">${b}</option>`).join("") + `<option value="kr">Retur/CN (kredit)</option>`;
 const KOL_INV = [
   { k: "arNo", l: "No AR", t: 1, f: esc }, { k: "type", l: "Tipe", t: 1, f: esc }, { k: "pel", l: "Pelanggan", t: 1, f: esc },
-  { k: "arDate", l: "Tgl AR", f: tglTeks }, { k: "due", l: "Jatuh Tempo", f: tglTeks },
-  { k: "umur", l: "Umur (hari)", f: v => v == null ? "-" : v > 90 ? `<span class="red">${v}</span>` : v },
-  { k: "sisa", l: "Sisa (Rp)", f: rp }, { k: "perk", l: "Perk. Bayar", f: tglTeks }, { k: "projRp", l: "Perk. Tertagih", f: rp },
+  { k: "arDate", l: "Tgl AR", f: tglTeks, noTot: 1 }, { k: "due", l: "Jatuh Tempo", f: tglTeks, noTot: 1 },
+  { k: "umur", l: "Umur (hari)", f: v => v == null ? "-" : v > 90 ? `<span class="red">${v}</span>` : v, noTot: 1 },
+  { k: "sisa", l: "Sisa (Rp)", f: v => `<b>${rp(v)}</b>` }, { k: "perk", l: "Perk. Bayar", f: tglTeks, noTot: 1 }, { k: "projRp", l: "Perk. Tertagih", f: rp },
   { k: "sales", l: "Salesman", t: 1, f: esc }, { k: "coll", l: "Collector", t: 1, f: esc }, { k: "biz", l: "Business Type", t: 1, f: esc }];
 function gambarInvoice() {
   const q = $("qInv").value.trim().toLowerCase(), u = $("uInv").value;
   let data = u === "kr" ? KR : SL.filter(d => d.sisa !== 0);
   if (u === "jt") data = data.filter(d => d.umur > 0); else if (/^\d$/.test(u)) data = data.filter(d => d.bk === +u);
   if (q) data = data.filter(d => (d.arNo + " " + d.pel + " " + d.coll).toLowerCase().includes(q));
-  $("iInv").textContent = `${angka(data.length)} dokumen · total ${rp(sumSisa(data))}` + (data.length > 1000 ? " · menampilkan 1.000 teratas (persempit pencarian)" : "");
-  tabel("tInv", KOL_INV, data, { sort: { k: "umur", d: -1 }, max: 1000 });
+  const tot = sumSisa(data), jt = sumSisa(data.filter(d => d.umur > 0)), l90 = sumSisa(data.filter(d => d.umur > 90));
+  $("iInv").textContent = `${angka(data.length)} dokumen` + (data.length > 1000 ? " · tabel menampilkan 1.000 teratas, total tetap dihitung dari semua dokumen" : "");
+  $("kInv").innerHTML = kpiHtml([["Total Piutang", rp(tot), `${angka(data.length)} dokumen sesuai pencarian`],
+    ["Sudah Jatuh Tempo", rp(jt), pct(jt, tot) + " dari total", "warn"], ["Lewat > 90 Hari", rp(l90), pct(l90, tot) + " dari total", "bad"],
+    ["Belum Jatuh Tempo", rp(tot - jt), pct(tot - jt, tot) + " dari total", "ok"]]);
+  tabel("tInv", KOL_INV, data, { sort: { k: "umur", d: -1 }, max: 1000, total: { sisa: tot, projRp: data.reduce((s, d) => s + (d.projRp || 0), 0) } });
 }
 $("qInv").addEventListener("input", gambarInvoice); $("uInv").addEventListener("change", gambarInvoice);
 

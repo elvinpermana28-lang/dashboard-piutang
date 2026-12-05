@@ -636,7 +636,7 @@ function tabel(id, kolom, data, opsi = {}) {
   const body = data.slice(0, max).map((r, i) => `<tr class="${opsi.klik ? "click " : ""}${opsi.kelas ? opsi.kelas(r) : ""}" data-i="${i}">` +
     kolom.map(c => `<td class="${c.t ? "" : "n"}">${c.f ? c.f(nilai(r, c.k), r) : esc(nilai(r, c.k))}</td>`).join("") + "</tr>").join("");
   const tot = opsi.total ? `<tr class="total">` + kolom.map((c, i) => `<td class="${c.t ? "" : "n"}">${i === 0 ? "TOTAL" : (c.t || c.noTot ? "" : (c.f ? c.f(nilai(opsi.total, c.k), opsi.total) : esc(nilai(opsi.total, c.k))))}</td>`).join("") + "</tr>" : "";
-  const el = $(id); el.innerHTML = head + body + tot; el._data = data; el._kolom = kolom;
+  const el = $(id); el.innerHTML = head + body + tot; el._data = data; el._kolom = kolom; el._total = opsi.total || null;
   el.querySelectorAll("th").forEach(th => th.onclick = () => {
     const k = th.dataset.k, cur = SORT[id] || opsi.sort;
     SORT[id] = { k, d: cur && cur.k === k ? -cur.d : (kolom.find(c => c.k === k).t ? 1 : -1) };
@@ -1183,11 +1183,57 @@ function gambarAsumsiAsli() {
 /* =====================================================================
    EKSPOR
    ===================================================================== */
-function ekspor(id) {
+let EXCELJS = null;
+function muatExcelJS() {
+  if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  if (EXCELJS) return EXCELJS;
+  return EXCELJS = new Promise((ok, gagal) => { const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+    sc.onload = () => ok(window.ExcelJS); sc.onerror = () => { EXCELJS = null; gagal(new Error("ExcelJS gagal dimuat")); }; document.head.appendChild(sc); });
+}
+// jenis kolom untuk format Excel
+function jenisKolom(c) {
+  if (c.f === tglTeks || c.f === tglPendek) return "tgl";
+  if (c.t) return "teks";
+  if (/%/.test(c.l)) return "pct";
+  if (c.f && (c.f === rp || c.f === merah || /\brp\(|rpN\(/.test(String(c.f)))) return "rp";
+  return "angka";
+}
+const FMT = { rp: '_-"Rp"* #,##0_-;-"Rp"* #,##0_-;_-"Rp"* "-"_-;_-@_-', pct: "0.0%", angka: "#,##0", tgl: "dd mmm yyyy" };
+async function ekspor(id) {
   const el = $(id); if (!el || !el._data) return;
-  const tanggal = new Set(["arDate", "due", "tgl", "tua", "perk", "dari", "sd", "h"]);
+  const kol = el._kolom, nama = `piutang_${id}_${$("fTgl").value}.xlsx`;
+  let EJ;
+  try { EJ = await muatExcelJS(); } catch (e) { return eksporPolos(id); }
+  const wb = new EJ.Workbook(), ws = wb.addWorksheet("Data", { views: [{ state: "frozen", ySplit: 1 }] });
+  const jenis = kol.map(jenisKolom), garis = { style: "thin", color: { argb: "FF000000" } }, border = { top: garis, left: garis, bottom: garis, right: garis };
+  const sel = (j, v) => {
+    if (v == null || v === "" || (typeof v === "number" && !isFinite(v))) return null;
+    if (j === "tgl") return typeof v === "number" ? new Date(v * DAY) : v;
+    if (j === "teks") return String(v);
+    return typeof v === "number" ? (j === "pct" ? Math.round(v * 10000) / 10000 : Math.round(v * 100) / 100) : v;
+  };
+  const header = ws.addRow(kol.map(c => c.l.replace(/<[^>]+>/g, "")));
+  header.eachCell(c => { c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F3B64" } }; c.border = border; c.alignment = { vertical: "middle" }; });
+  const lebar = kol.map(c => c.l.length + 2);
+  const tulis = (vals, tebal) => {
+    const row = ws.addRow(vals);
+    row.eachCell({ includeEmpty: true }, (c, i) => { const j = jenis[i - 1]; c.border = border; if (FMT[j]) c.numFmt = FMT[j]; if (tebal) { c.font = { bold: true }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } }; } });
+    vals.forEach((v, i) => { const pj = v == null ? 0 : jenis[i] === "rp" ? String(Math.round(Math.abs(v))).length * 1.35 + 6 : jenis[i] === "tgl" ? 12 : jenis[i] === "pct" ? 8 : String(v).length + 1;
+      lebar[i] = Math.max(lebar[i], pj); });
+  };
+  for (const r of el._data) tulis(kol.map((c, i) => sel(jenis[i], nilai(r, c.k))));
+  if (el._total) tulis(kol.map((c, i) => i === 0 ? "TOTAL" : (c.t || c.noTot ? null : sel(jenis[i], nilai(el._total, c.k)))), true);
+  ws.columns.forEach((c, i) => c.width = Math.min(Math.max(lebar[i], 6), 55));
+  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: kol.length } };
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  a.download = nama; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function eksporPolos(id) {
+  const el = $(id), tanggal = new Set(["arDate", "due", "tgl", "tua", "perk", "dari", "sd", "h"]);
   const out = el._data.map(r => Object.fromEntries(el._kolom.map(c => { let v = nilai(r, c.k);
-    if (tanggal.has(c.k)) v = v == null ? "" : tglTeks(v); else if (typeof v === "number") v = Math.round(v * 1000) / 1000; else if (v == null) v = "";
+    if (tanggal.has(c.k) && (c.f === tglTeks || c.f === tglPendek)) v = v == null ? "" : tglTeks(v); else if (typeof v === "number") v = Math.round(v * 1000) / 1000; else if (v == null) v = "";
     return [c.l, v]; })));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(out), "Data");
   XLSX.writeFile(wb, `piutang_${id}_${$("fTgl").value}.xlsx`);

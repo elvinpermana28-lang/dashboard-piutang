@@ -119,6 +119,19 @@
     .modal { padding: 6px; }
     .modal .head, .modal .body { padding: 10px; }
     .insight, .warnbox, .okbox, .infobox { font-size: 12px; padding: 8px 10px; }
+    /* daftar → kartu */
+    table.kartu, table.kartu tbody { display: block; }
+    table.kartu tr:first-child { display: none; }
+    table.kartu tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 10px; margin-bottom: 8px; background: #fff; }
+    table.kartu tr.total { background: #f1f5f9; border-color: #cbd5e1; }
+    table.kartu tr.mute { background: #fafafa; } table.kartu tr.libur { background: #fff5f5; }
+    table.kartu td { display: block; border: 0; padding: 0; text-align: left !important; white-space: normal !important; font-size: 12px; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
+    table.kartu td::before { content: attr(data-l); display: block; font-size: 9.5px; color: #94a3b8; text-transform: uppercase; letter-spacing: .2px; }
+    table.kartu td.jdl, table.kartu tr.total td:first-child { order: -1; grid-column: 1 / -1; font-size: 13px; font-weight: bold; color: #1f3b64; border-bottom: 1px solid #edf2f7; padding-bottom: 5px; margin-bottom: 2px; }
+    table.kartu td.jdl::before, table.kartu tr.total td:first-child::before { display: none; }
+    table.kartu td:empty { display: none; }
+    table.kartu tr.click:hover td { background: none; }
+    .scroll { border-radius: 8px; }
   }
 </style>
 </head>
@@ -691,6 +704,11 @@ function hitung() {
 const SORT = {};
 const nilai = (r, k) => /^b\d$/.test(k) ? r.b[+k[1]] : r[k];
 const merah = v => v ? `<span class="red">${rp(v)}</span>` : rp(0);
+// beri label kolom di tiap sel (dipakai tampilan kartu di HP)
+function labelKolom(el, iJudul) {
+  const th = [...el.querySelectorAll("tr:first-child th")].map(t => t.textContent.replace(/[▲▼]/g, "").trim());
+  el.querySelectorAll("tr").forEach(tr => [...tr.children].forEach((td, i) => { if (td.tagName === "TD") { td.dataset.l = th[i] || ""; if (i === iJudul) td.classList.add("jdl"); } }));
+}
 function tabel(id, kolom, data, opsi = {}) {
   const s = SORT[id] || opsi.sort;
   if (s) data = [...data].sort((a, b) => { const x = nilai(a, s.k), y = nilai(b, s.k);
@@ -702,6 +720,7 @@ function tabel(id, kolom, data, opsi = {}) {
     kolom.map(c => `<td class="${c.t ? "" : "n"}">${c.f ? c.f(nilai(r, c.k), r) : esc(nilai(r, c.k))}</td>`).join("") + "</tr>").join("");
   const tot = opsi.total ? `<tr class="total">` + kolom.map((c, i) => `<td class="${c.t ? "" : "n"}">${i === 0 ? "TOTAL" : (c.t || c.noTot ? "" : (c.f ? c.f(nilai(opsi.total, c.k), opsi.total) : esc(nilai(opsi.total, c.k))))}</td>`).join("") + "</tr>" : "";
   const el = $(id); el.innerHTML = head + body + tot; el._data = data; el._kolom = kolom; el._total = opsi.total || null;
+  el.classList.add("kartu"); labelKolom(el, kolom.findIndex(c => c.t));
   el.querySelectorAll("th").forEach(th => th.onclick = () => {
     const k = th.dataset.k, cur = SORT[id] || opsi.sort;
     SORT[id] = { k, d: cur && cur.k === k ? -cur.d : (kolom.find(c => c.k === k).t ? 1 : -1) };
@@ -971,6 +990,7 @@ function gambarKU() {
     { k: "vsPlan", l: "Realisasi vs plan", f: v => v == null ? "" : pct(v, 1) }, { k: "kumPct", l: "Kum. % vs target", f: v => v == null ? "" : pct(v, 1) },
     { k: "proj", l: "Proyeksi cabang", f: rp }, { k: "status", l: "Status", t: 1 }], K.mg, {});
   $("tKuMgg").insertAdjacentHTML("beforeend", `<tr class="total"><td>TOTAL BULAN</td><td></td><td></td><td class="n">${tot.hk}</td><td class="n">${rp(tot.tgt)}</td><td class="n">${rp(tot.plan)}</td><td class="n">${rp(tot.real)}</td><td class="n">${rp(tot.sel)}</td><td class="n">${tot.vsPlan == null ? "" : pct(tot.vsPlan, 1)}</td><td class="n">${tot.kumPct == null ? "" : pct(tot.kumPct, 1)}</td><td class="n">${rp(tot.proj)}</td><td>${tot.status}</td></tr>`);
+  labelKolom($("tKuMgg"), 0);
   grafik("cKuMgg", { type: "bar", data: { labels: K.mg.map(w => w.nama), datasets: [
       { label: "Target", data: K.mg.map(w => w.tgt), backgroundColor: "#94a3b8" }, { label: "Plan", data: K.mg.map(w => w.plan), backgroundColor: "#3b82f6" },
       { label: "Realisasi", data: K.mg.map(w => w.real), backgroundColor: "#27ae60" }, { label: "Proyeksi", data: K.mg.map(w => w.proj), backgroundColor: "#f59e0b" }] },

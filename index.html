@@ -84,6 +84,7 @@
     <button class="btn" onclick="$('file').click()">📂 Pilih file data</button>
     <button class="btn" onclick="$('fileTK').click()">🎯 File Target KU</button>
     <button class="btn alt" onclick="pakaiContoh()">Coba data contoh</button>
+    <button class="btn" id="btnHapus" onclick="hapusTersimpan()" style="display:none" title="Hapus data piutang yang tersimpan di browser ini">🗑 Hapus data</button>
   </div>
 </header>
 
@@ -470,11 +471,38 @@ function muatAOA(aoa, nama) {
     };
     [d.bd, d.be] = type === "SL" ? parseRemark(g(r, "remark"), due) : [0, 0];
     DATA.push(d);
-    if (d.arNo && !PETA_AR.has(d.arNo)) PETA_AR.set(d.arNo, d);
-    if (cust && !PETA_CUST.has(cust)) PETA_CUST.set(cust, d.pel);
   }
-  NAMA_FILE = nama;
+  NAMA_FILE = nama; bangunPeta();
   return true;
+}
+function bangunPeta() {
+  PETA_AR = new Map(); PETA_CUST = new Map();
+  for (const d of DATA) { if (d.arNo && !PETA_AR.has(d.arNo)) PETA_AR.set(d.arNo, d); if (d.cust && !PETA_CUST.has(d.cust)) PETA_CUST.set(d.cust, d.pel); }
+}
+
+/* ===== SIMPAN DATA DI BROWSER (IndexedDB) supaya tidak hilang saat web dimuat ulang ===== */
+function bukaDB() {
+  return new Promise((ok, gagal) => { const r = indexedDB.open("monitoring_piutang", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => gagal(r.error); });
+}
+async function simpanData() {
+  if (DEMO) return;
+  try { const db = await bukaDB(); const tx = db.transaction("kv", "readwrite");
+    tx.objectStore("kv").put({ DATA, TK_RAW, NAMA_FILE, NAMA_TK, waktu: new Date().toLocaleString("id-ID") }, "data");
+    $("btnHapus").style.display = ""; } catch (e) { console.warn("Gagal menyimpan data", e); }
+}
+async function muatTersimpan() {
+  try { const db = await bukaDB();
+    const v = await new Promise(ok => { const r = db.transaction("kv").objectStore("kv").get("data"); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); });
+    if (!v || !v.DATA || !v.DATA.length) return;
+    DATA = v.DATA; TK_RAW = v.TK_RAW || []; NAMA_FILE = v.NAMA_FILE + " · tersimpan " + v.waktu; NAMA_TK = v.NAMA_TK || "";
+    bangunPeta(); $("btnHapus").style.display = ""; siapkanFilter();
+  } catch (e) { console.warn("Gagal memuat data tersimpan", e); }
+}
+async function hapusTersimpan() {
+  if (!confirm("Hapus data piutang & Target KU yang tersimpan di browser ini?\n(Isian Input KU & Asumsi KU tidak ikut terhapus.)")) return;
+  try { const db = await bukaDB(); db.transaction("kv", "readwrite").objectStore("kv").delete("data"); } catch (e) {}
+  location.reload();
 }
 function muatTK(aoa, nama) {
   const hi = cariHeader(aoa, ["ar no", "outstanding_value"]);
@@ -509,6 +537,7 @@ $("file").addEventListener("change", e => {
     const sTK = wb.SheetNames.find(n => norm(n) === "datatarget ku") || wb.SheetNames.find(n => n !== sData && cariHeader(aoaDari(wb, n), ["ar no", "outstanding_value"]) >= 0);
     if (sTK) muatTK(aoaDari(wb, sTK), f.name + " · sheet " + sTK);
     imporSetelan(wb);
+    simpanData();
     siapkanFilter();
   });
 });
@@ -517,7 +546,7 @@ $("fileTK").addEventListener("change", e => {
   bacaFile(f, wb => {
     const sn = wb.SheetNames.find(n => norm(n) === "datatarget ku") || wb.SheetNames.find(n => cariHeader(aoaDari(wb, n), ["ar no", "outstanding_value"]) >= 0);
     if (!sn) { alert("Header Target KU tidak ditemukan (kolom 'AR No' dan 'OUTSTANDING_VALUE')."); return; }
-    if (muatTK(aoaDari(wb, sn), f.name)) { if (DATA.length) hitung(); else alert("Target KU dimuat. Sekarang pilih file data piutang."); }
+    if (muatTK(aoaDari(wb, sn), f.name)) { simpanData(); if (DATA.length) hitung(); else alert("Target KU dimuat. Sekarang pilih file data piutang."); }
   });
 });
 
@@ -538,13 +567,17 @@ function siapkanFilter() {
   $("filterBar").style.display = $("tabs").style.display = "";
   document.querySelectorAll("section").forEach(s => s.hidden = false);
   PT_MANUAL = false; $("kuBulan").value = ""; $("inpBulan").value = "";
+  try { const c = localStorage.getItem("monitoring_piutang_cabang"); if (c && cab.includes(c)) $("fCabang").value = c; } catch (e) {}
   gambarSetelan();
   hitung();
+  try { const t = localStorage.getItem("monitoring_piutang_tab"); if (t && $(t)) buka(t); } catch (e) {}
 }
+$("fCabang").addEventListener("change", () => { try { localStorage.setItem("monitoring_piutang_cabang", $("fCabang").value); } catch (e) {} });
 ["fCabang", "fTgl", "fDivisi", "fTipe", "fSales"].forEach(id => $(id).addEventListener("change", () => { if (id === "fTgl") PT_MANUAL = false; hitung(); }));
 
 const TAB_FILTER = ["dash", "pel", "sal", "inv"];
 function buka(t) {
+  try { localStorage.setItem("monitoring_piutang_tab", t); } catch (e) {}
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
   document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === t));
   document.querySelectorAll(".fx").forEach(el => el.style.visibility = TAB_FILTER.includes(t) ? "" : "hidden");
@@ -1183,6 +1216,7 @@ function pakaiContoh() {
   muatAOA(aoa, "DATA CONTOH (acak)"); muatTK(tk, "TARGET KU CONTOH");
   siapkanFilter();
 }
+muatTersimpan();
 </script>
 </body>
 </html>

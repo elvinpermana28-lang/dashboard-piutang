@@ -56,6 +56,8 @@
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   th { background: #1f3b64; color: #fff; padding: 7px 8px; text-align: left; font-weight: normal; white-space: nowrap; cursor: pointer; position: sticky; top: 0; z-index: 1; }
   th:hover { background: #2c5282; }
+  th .rz { position: absolute; top: 0; right: 0; width: 7px; height: 100%; cursor: col-resize; }
+  th .rz:hover, th .rz.aktif { background: rgba(255,255,255,.35); }
   td { padding: 6px 8px; border-bottom: 1px solid #edf2f7; }
   td input { width: 100%; min-width: 90px; padding: 4px 6px; }
   tr.pilih td { background: #e8f8ef; }
@@ -138,6 +140,7 @@
     table.kartu td.jdl, table.kartu tr.total td:first-child { order: -1; grid-column: 1 / -1; font-size: 13px; font-weight: bold; color: #1f3b64; border-bottom: 1px solid #edf2f7; padding-bottom: 5px; margin-bottom: 2px; }
     table.kartu td.jdl::before, table.kartu tr.total td:first-child::before { display: none; }
     table.kartu td:empty { display: none; }
+    table.kartu td { width: auto !important; min-width: 0 !important; max-width: none !important; }
     table.kartu tr.click:hover td { background: none; }
     .scroll { border-radius: 8px; }
   }
@@ -780,20 +783,45 @@ function bekukan(el) {
 }
 function bekukanSemua(root) { (root || document).querySelectorAll("table.kartu").forEach(bekukan); }
 window.addEventListener("resize", () => bekukanSemua());
+// lebar kolom yang diatur sendiri (tersimpan di browser)
+let LEBAR = {}; try { LEBAR = JSON.parse(localStorage.getItem("monitoring_piutang_lebar")) || {}; } catch (e) {}
+function simpanLebar() { try { localStorage.setItem("monitoring_piutang_lebar", JSON.stringify(LEBAR)); } catch (e) {} }
+function pasangGeser(el, id, h) {
+  const th = h.parentElement, i = [...th.parentElement.children].indexOf(th), k = th.dataset.k;
+  const atur = w => el.querySelectorAll("tr").forEach(tr => { const c = tr.children[i]; if (!c) return;
+    Object.assign(c.style, { width: w + "px", minWidth: w + "px", maxWidth: w + "px", overflow: "hidden", textOverflow: "ellipsis" });
+    if (c.tagName === "TD" && !c.title && c.textContent.length > 12) c.title = c.textContent; });
+  h.addEventListener("click", e => e.stopPropagation());
+  h.addEventListener("dblclick", e => { e.stopPropagation(); if (LEBAR[id]) { delete LEBAR[id][k]; simpanLebar(); }
+    el.querySelectorAll("tr").forEach(tr => { const c = tr.children[i]; if (c) ["width", "minWidth", "maxWidth", "overflow", "textOverflow"].forEach(p => c.style[p] = ""); });
+    bekukan(el); });
+  h.addEventListener("pointerdown", e => {
+    e.preventDefault(); e.stopPropagation();
+    const x0 = e.clientX, w0 = th.getBoundingClientRect().width; let w = w0;
+    document.body.style.cursor = "col-resize"; h.classList.add("aktif");
+    const gerak = ev => { w = Math.max(50, Math.round(w0 + ev.clientX - x0)); atur(w); bekukan(el); };
+    const lepas = () => { document.removeEventListener("pointermove", gerak); document.removeEventListener("pointerup", lepas);
+      document.body.style.cursor = ""; h.classList.remove("aktif");
+      if (w !== w0) { (LEBAR[id] = LEBAR[id] || {})[k] = w; simpanLebar(); } };
+    document.addEventListener("pointermove", gerak); document.addEventListener("pointerup", lepas);
+  });
+}
 function tabel(id, kolom, data, opsi = {}) {
   const s = SORT[id] || opsi.sort;
   if (s) data = [...data].sort((a, b) => { const x = nilai(a, s.k), y = nilai(b, s.k);
     if (typeof x === "string" || typeof y === "string") return String(x ?? "").localeCompare(String(y ?? "")) * s.d;
     return ((x ?? -1e18) - (y ?? -1e18)) * s.d; });
-  const head = "<tr>" + kolom.map(c => `<th class="${c.t ? "" : "n"}" data-k="${c.k}">${c.l}${s && s.k === c.k ? (s.d > 0 ? " ▲" : " ▼") : ""}</th>`).join("") + "</tr>";
+  const L = LEBAR[id] || {}, gaya = kolom.map(c => L[c.k] ? ` style="width:${L[c.k]}px;min-width:${L[c.k]}px;max-width:${L[c.k]}px;overflow:hidden;text-overflow:ellipsis"` : "");
+  const head = "<tr>" + kolom.map((c, i) => `<th class="${c.t ? "" : "n"}" data-k="${c.k}"${gaya[i]}>${c.l}${s && s.k === c.k ? (s.d > 0 ? " ▲" : " ▼") : ""}<span class="rz" title="Geser untuk mengatur lebar · klik 2x untuk reset"></span></th>`).join("") + "</tr>";
   const max = opsi.max || data.length;
   const body = data.slice(0, max).map((r, i) => `<tr class="${opsi.klik ? "click " : ""}${opsi.kelas ? opsi.kelas(r) : ""}" data-i="${i}">` +
-    kolom.map(c => `<td class="${c.t ? "" : "n"}">${c.f ? c.f(nilai(r, c.k), r) : esc(nilai(r, c.k))}</td>`).join("") + "</tr>").join("");
-  const tot = opsi.total ? `<tr class="total">` + kolom.map((c, i) => `<td class="${c.t ? "" : "n"}">${i === 0 ? "TOTAL" : (c.t || c.noTot ? "" : (c.f ? c.f(nilai(opsi.total, c.k), opsi.total) : esc(nilai(opsi.total, c.k))))}</td>`).join("") + "</tr>" : "";
+    kolom.map((c, i) => `<td class="${c.t ? "" : "n"}"${gaya[i]}${gaya[i] && c.t ? ` title="${esc(nilai(r, c.k))}"` : ""}>${c.f ? c.f(nilai(r, c.k), r) : esc(nilai(r, c.k))}</td>`).join("") + "</tr>").join("");
+  const tot = opsi.total ? `<tr class="total">` + kolom.map((c, i) => `<td class="${c.t ? "" : "n"}"${gaya[i]}>${i === 0 ? "TOTAL" : (c.t || c.noTot ? "" : (c.f ? c.f(nilai(opsi.total, c.k), opsi.total) : esc(nilai(opsi.total, c.k))))}</td>`).join("") + "</tr>" : "";
   const el = $(id); el.innerHTML = head + body + tot; el._data = data; el._kolom = kolom; el._total = opsi.total || null;
   el.classList.add("kartu"); labelKolom(el, kolom.findIndex(c => c.t));
   el._beku = kolom.findIndex(c => c.t); bekukan(el);
-  el.querySelectorAll("th").forEach(th => th.onclick = () => {
+  el.querySelectorAll("th .rz").forEach(h => pasangGeser(el, id, h));
+  el.querySelectorAll("th").forEach(th => th.onclick = ev => { if (ev.target.classList.contains("rz")) return;
     const k = th.dataset.k, cur = SORT[id] || opsi.sort;
     SORT[id] = { k, d: cur && cur.k === k ? -cur.d : (kolom.find(c => c.k === k).t ? 1 : -1) };
     tabel(id, kolom, data, opsi);

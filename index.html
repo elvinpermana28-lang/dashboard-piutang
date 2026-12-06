@@ -81,6 +81,13 @@
   footer { text-align: center; font-size: 12px; color: #64748b; padding: 10px 20px 24px; }
 
   body.nofx .fx { visibility: hidden; }
+  /* kolom nama dibekukan saat tabel digeser ke samping (PC) */
+  @media (min-width: 769px) {
+    td.beku, th.beku { position: sticky; left: var(--kiri, 0); }
+    td.beku { background: #fff; z-index: 1; }
+    th.beku { z-index: 3; }
+    .geser td.akhir, .geser th.akhir { box-shadow: 4px 0 6px -3px rgba(15,23,42,.25); }
+  }
   /* ===== KHUSUS HP (layar ≤ 768px) — tampilan PC tidak terpengaruh ===== */
   @media (max-width: 768px) {
     body { font-size: 13px; }
@@ -712,6 +719,7 @@ function buka(t) {
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
   document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === t));
   document.body.classList.toggle("nofx", !TAB_FILTER.includes(t));
+  requestAnimationFrame(() => bekukanSemua($(t)));
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => buka(b.dataset.tab));
 
@@ -760,6 +768,18 @@ function labelKolom(el, iJudul) {
   const th = [...el.querySelectorAll("tr:first-child th")].map(t => t.textContent.replace(/[▲▼]/g, "").trim());
   el.querySelectorAll("tr").forEach(tr => [...tr.children].forEach((td, i) => { if (td.tagName === "TD") { td.dataset.l = th[i] || ""; if (i === iJudul) td.classList.add("jdl"); } }));
 }
+// bekukan kolom 0..nama supaya tetap terlihat saat digeser ke samping
+function bekukan(el) {
+  const n = el._beku; if (n == null || n < 0 || !el.offsetParent) return;
+  const th = el.querySelectorAll("tr:first-child th"); if (!th.length) return;
+  const kiri = [...th].slice(0, n + 1).map(t => t.offsetLeft - th[0].offsetLeft);
+  el.querySelectorAll("tr").forEach(tr => { for (let i = 0; i <= n && i < tr.children.length; i++) {
+    const c = tr.children[i]; c.classList.add("beku"); c.classList.toggle("akhir", i === n); c.style.setProperty("--kiri", kiri[i] + "px"); } });
+  const box = el.closest(".scroll, .card, .body");
+  if (box && !box._geser) { box._geser = true; box.addEventListener("scroll", () => box.classList.toggle("geser", box.scrollLeft > 0), { passive: true }); }
+}
+function bekukanSemua(root) { (root || document).querySelectorAll("table.kartu").forEach(bekukan); }
+window.addEventListener("resize", () => bekukanSemua());
 function tabel(id, kolom, data, opsi = {}) {
   const s = SORT[id] || opsi.sort;
   if (s) data = [...data].sort((a, b) => { const x = nilai(a, s.k), y = nilai(b, s.k);
@@ -772,6 +792,7 @@ function tabel(id, kolom, data, opsi = {}) {
   const tot = opsi.total ? `<tr class="total">` + kolom.map((c, i) => `<td class="${c.t ? "" : "n"}">${i === 0 ? "TOTAL" : (c.t || c.noTot ? "" : (c.f ? c.f(nilai(opsi.total, c.k), opsi.total) : esc(nilai(opsi.total, c.k))))}</td>`).join("") + "</tr>" : "";
   const el = $(id); el.innerHTML = head + body + tot; el._data = data; el._kolom = kolom; el._total = opsi.total || null;
   el.classList.add("kartu"); labelKolom(el, kolom.findIndex(c => c.t));
+  el._beku = kolom.findIndex(c => c.t); bekukan(el);
   el.querySelectorAll("th").forEach(th => th.onclick = () => {
     const k = th.dataset.k, cur = SORT[id] || opsi.sort;
     SORT[id] = { k, d: cur && cur.k === k ? -cur.d : (kolom.find(c => c.k === k).t ? 1 : -1) };
@@ -884,8 +905,8 @@ function rincian(kunci, nama) {
   $("mJudul").textContent = (kunci === "pel" ? "👥 " : "🧑‍💼 ") + nama;
   $("mKpi").innerHTML = kpiHtml([["Total Piutang", rp(g.total)], ["Jatuh Tempo", rp(g.jt) + " (" + pct(g.jt, g.total) + ")", "", "warn"],
     ["Lewat > 90 Hari", rp(g.l90), "", "bad"], ["Retur/CN", rp(g.kredit)], ["Jml Invoice", angka(g.inv)]]);
-  tabel("tModal", KOL_INV.filter(c => c.k !== kunci), rows, { sort: { k: "umur", d: -1 } });
   $("modal").classList.add("on");
+  tabel("tModal", KOL_INV.filter(c => c.k !== kunci), rows, { sort: { k: "umur", d: -1 } });
 }
 function tutup() { $("modal").classList.remove("on"); }
 document.addEventListener("keydown", e => e.key === "Escape" && tutup());

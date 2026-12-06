@@ -58,6 +58,7 @@
   th:hover { background: #2c5282; }
   td { padding: 6px 8px; border-bottom: 1px solid #edf2f7; }
   td input { width: 100%; min-width: 90px; padding: 4px 6px; }
+  tr.pilih td { background: #e8f8ef; }
   tr.click { cursor: pointer; } tr.click:hover td { background: #eaf2ff; }
   tr.total td { font-weight: bold; background: #f1f5f9; }
   tr.mute td { color: #94a3b8; background: #fafafa; }
@@ -171,6 +172,7 @@
   <button data-tab="inv">🔎 Cari Invoice</button>
   <button data-tab="ku">💸 Plan & Target KU</button>
   <button data-tab="pri">🎯 Prioritas Tagih</button>
+  <button data-tab="wa" title="Pesan WA untuk collector">💬 WA</button>
   <button data-tab="msc">🧾 Monitoring SC</button>
   <button data-tab="rsc">📄 Rincian SC</button>
   <button data-tab="inp">✍️ Input KU</button>
@@ -271,6 +273,54 @@
       Skor 0–100 = 45 tunggakan + 25 umur tertua + 20 gap target + 10 case. Klik baris untuk rincian invoice.</div>
     <div class="tools" style="margin-top:8px"><span class="info" id="ptInfo"></span></div>
     <div class="scroll"><table id="tPri"></table></div>
+  </section>
+
+  <!-- ============ WA COLLECTOR ============ -->
+  <section id="wa" hidden>
+    <div class="infobox">① Centang pelanggan yang akan ditagih → ② ketik nama collector penerima → ③ cek pratinjau → ④ <b>Salin</b> atau <b>Buka WhatsApp</b>.
+      Pilihan pelanggan bebas, tidak harus sesuai kolom Collector di data.</div>
+    <div class="two">
+      <div>
+        <h3>① PILIH PELANGGAN</h3>
+        <div class="tools">
+          <label class="f">Yang ditagih<select id="waScope"><option value="sd">Jatuh tempo s.d. tanggal</option><option value="jt">Sudah jatuh tempo saja</option><option value="semua">Semua piutang</option></select></label>
+          <label class="f" id="waSdBox">s.d. tanggal<input type="date" id="waSd"></label>
+          <label class="f">Urutkan<select id="waUrut"><option value="prio">Prioritas</option><option value="total">Nominal terbesar</option><option value="nama">Nama A–Z</option></select></label>
+        </div>
+        <div class="tools">
+          <label class="f">🔎 Cari pelanggan / salesman<input class="search" id="waCari" placeholder="ketik sebagian nama..." style="min-width:200px"></label>
+          <label class="f">Collector di data<select id="waColl"></select></label>
+          <label class="f">Kategori<select id="waKat"><option value="all">Semua</option><option value="90">🔴 Ada lewat &gt; 90 hari</option><option value="jt">🟠 Ada lewat jatuh tempo</option><option value="blm">🟡 Belum lewat jatuh tempo</option></select></label>
+        </div>
+        <div class="tools">
+          <button class="btn sm" onclick="waPilihSemua(true)">☑ Pilih semua yang tampil</button>
+          <button class="btn sm" onclick="waPilihSemua(false)">☐ Kosongkan pilihan</button>
+          <span class="info" id="waInfo"></span>
+        </div>
+        <div class="scroll"><table id="tWa"></table></div>
+      </div>
+      <div>
+        <h3>② PENERIMA & FORMAT</h3>
+        <div class="tools">
+          <label class="f">Nama collector<input id="waNama" list="dlColl" class="kuning" placeholder="ketik / pilih nama" style="min-width:200px"></label>
+          <datalist id="dlColl"></datalist>
+          <label class="f">No WA (opsional, tersimpan)<input id="waNo" class="kuning" placeholder="08xxxxxxxxxx" inputmode="tel"></label>
+        </div>
+        <div class="tools">
+          <label class="f">Gaya bahasa<select id="waGaya"><option value="santai">Santai</option><option value="formal">Formal</option></select></label>
+          <label class="f">Isi<select id="waRinci"><option value="ringkas">Ringkas (per pelanggan)</option><option value="rinci">Rinci (per invoice)</option></select></label>
+          <label class="f"><span><input type="checkbox" id="waEmoji" checked> Pakai emoji</span><span><input type="checkbox" id="waSC" checked> Info retur SC</span></label>
+        </div>
+        <label class="f">Catatan tambahan (opsional)<input id="waCatatan" placeholder="mis. Prioritaskan APT QUEEN sebelum jam 12"></label>
+        <h3>③ PRATINJAU <small>(bisa diedit sebelum dikirim)</small></h3>
+        <textarea id="waTeks" style="width:100%;height:380px;font-family:inherit;font-size:13px;padding:10px;border:1px solid #cbd5e1;border-radius:6px"></textarea>
+        <div class="tools" style="margin-top:8px">
+          <button class="btn sm" onclick="waSalin()">📋 Salin</button>
+          <button class="btn sm" style="background:#25d366" onclick="waBuka()">🟢 Buka WhatsApp</button>
+          <span class="info" id="waStatus"></span>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- ============ MONITORING SC ============ -->
@@ -428,7 +478,7 @@ const pctOpt = v => { const n = numOpt(v); return n == null ? null : (Math.abs(n
    SETELAN (Input KU & Asumsi KU) — disimpan di browser
    ===================================================================== */
 const KEY = "monitoring_piutang_setelan_v1";
-const setelanAwal = () => ({ target: {}, log: {}, libur: {}, besar: 10000000,
+const setelanAwal = () => ({ target: {}, log: {}, libur: {}, besar: 10000000, waNo: {},
   asumsi: { def: 1, pct: [0.9, 0.8, 0.7, 0.6, 0.3, 1], top: {}, pel: {}, tk: {} } });
 function muatSetelan() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { const a = setelanAwal(); return { ...a, ...s, asumsi: { ...a.asumsi, ...(s.asumsi || {}) } }; } } catch (e) {}
@@ -479,6 +529,7 @@ function imporSetelan(wb) {
     }
   }
   if (plan) { const b = numOpt((plan[4] || [])[10]); if (b) S.besar = b; }
+  S.waNo = SET.waNo || {};
   SET = S; simpan(); return true;
 }
 
@@ -653,7 +704,7 @@ function siapkanFilter() {
   try { const t = localStorage.getItem("monitoring_piutang_tab"); if (t && $(t)) buka(t); } catch (e) {}
 }
 $("fCabang").addEventListener("change", () => { try { localStorage.setItem("monitoring_piutang_cabang", $("fCabang").value); } catch (e) {} });
-["fCabang", "fTgl", "fDivisi", "fTipe", "fSales"].forEach(id => $(id).addEventListener("change", () => { if (id === "fTgl") PT_MANUAL = false; hitung(); }));
+["fCabang", "fTgl", "fDivisi", "fTipe", "fSales"].forEach(id => $(id).addEventListener("change", () => { if (id === "fTgl") { PT_MANUAL = false; $("waSd").value = ""; } hitung(); }));
 
 const TAB_FILTER = ["dash", "pel", "sal", "inv"];
 function buka(t) {
@@ -695,7 +746,7 @@ function hitung() {
   TANPA_TGL = rows.filter(r => r.type === "SL" && r.due == null);
   KR = rows.filter(r => r.type !== "SL");
   hitungKU(); hitungTK();
-  gambarDashboard(); gambarPelanggan(); gambarSalesman(); gambarInvoice(); gambarKU(); gambarPrioritas(); gambarSC(); gambarRincianSC(); infoInput(); gambarAsumsiAsli();
+  gambarDashboard(); gambarPelanggan(); gambarSalesman(); gambarInvoice(); gambarKU(); gambarPrioritas(); gambarSC(); gambarRincianSC(); infoInput(); gambarAsumsiAsli(); waHitung();
 }
 
 /* =====================================================================
@@ -1101,6 +1152,102 @@ function gambarPrioritas() {
     { k: "profil", l: "Profil bayar", t: 1 }, { k: "total", l: "Total piutang", f: rp }, { k: "ninv", l: "Jml invoice", f: angka }, { k: "kasus", l: "Catatan / case", t: 1, f: esc }],
     data, { max: 1500, klik: g => rincian("pel", g.nama) });
 }
+
+
+/* =====================================================================
+   TAB WA COLLECTOR
+   ===================================================================== */
+const WA_PILIH = new Set();
+let WA_DATA = [];
+function waNomor(n) { let d = String(n || "").replace(/\D/g, ""); if (d.startsWith("0")) d = "62" + d.slice(1); else if (d.startsWith("8")) d = "62" + d; return d; }
+function waHitung() {
+  if (!$("waSd").value) $("waSd").value = iso(TGL + 7);
+  const scope = $("waScope").value, batas = dariIso($("waSd").value);
+  $("waSdBox").style.display = scope === "sd" ? "" : "none";
+  const m = new Map(), kredit = new Map();
+  for (const r of BR) {
+    if (r.type !== "SL") { if (r.sisa < 0) kredit.set(r.pel, (kredit.get(r.pel) || 0) - r.sisa); continue; }
+    if (!(r.sisa > 0) || r.due == null) continue;
+    if (!(scope === "semua" || (scope === "jt" ? r.umur > 0 : r.due <= batas))) continue;
+    if (!m.has(r.pel)) m.set(r.pel, { nama: r.pel, inv: [], total: 0, lewat: 0, l90: 0, tua: -99999, colls: {}, sales: {} });
+    const g = m.get(r.pel); g.inv.push(r); g.total += r.sisa;
+    if (r.umur > 0) g.lewat += r.sisa; if (r.umur > 90) g.l90 += r.sisa; g.tua = Math.max(g.tua, r.umur);
+    g.colls[r.coll || "-"] = (g.colls[r.coll || "-"] || 0) + r.sisa; g.sales[r.sales] = (g.sales[r.sales] || 0) + r.sisa;
+  }
+  const utama = o => Object.entries(o).sort((a, b) => b[1] - a[1])[0]?.[0] || "-";
+  WA_DATA = [...m.values()].map(g => ({ ...g, coll: utama(g.colls), salesman: utama(g.sales), n: g.inv.length, sc: kredit.get(g.nama) || 0,
+    ikon: g.l90 > 0 ? "🔴" : g.lewat > 0 ? "🟠" : "🟡", prio: (g.l90 > 0 ? 2e15 : g.lewat > 0 ? 1e15 : 0) + g.lewat + g.total / 1000 }));
+  for (const g of WA_DATA) g.inv.sort((a, b) => b.umur - a.umur);
+  const urut = $("waUrut").value;
+  WA_DATA.sort((a, b) => urut === "nama" ? a.nama.localeCompare(b.nama) : urut === "total" ? b.total - a.total : b.prio - a.prio);
+  const cl = [...new Set(WA_DATA.map(g => g.coll))].sort(), cur = $("waColl").value || "Semua";
+  isiSelect("waColl", cl, cl.includes(cur) ? cur : "Semua");
+  $("dlColl").innerHTML = [...new Set([...DATA.map(r => r.coll).filter(Boolean), ...Object.keys(SET.waNo || {})])].sort().map(n => `<option value="${esc(n)}">`).join("");
+  waTabel();
+}
+function waTampil() {
+  const q = $("waCari").value.trim().toLowerCase(), c = $("waColl").value, k = $("waKat").value;
+  return WA_DATA.filter(g => (!q || (g.nama + " " + g.salesman).toLowerCase().includes(q)) && (c === "Semua" || g.coll === c)
+    && (k === "all" || (k === "90" && g.l90 > 0) || (k === "jt" && g.lewat > 0) || (k === "blm" && g.lewat <= 0)));
+}
+function waTabel() {
+  const data = waTampil();
+  delete SORT.tWa;
+  tabel("tWa", [{ k: "pilih", l: "✔", t: 1, f: (v, g) => WA_PILIH.has(g.nama) ? "☑" : "☐" }, { k: "nama", l: "Pelanggan", t: 1, f: (v, g) => g.ikon + " " + esc(v) },
+    { k: "coll", l: "Collector (data)", t: 1, f: esc }, { k: "salesman", l: "Salesman", t: 1, f: esc }, { k: "total", l: "Ditagih", f: v => `<b>${rp(v)}</b>` },
+    { k: "lewat", l: "Lewat JT", f: rp }, { k: "l90", l: "> 90 hr", f: merah }, { k: "n", l: "Inv" }, { k: "tua", l: "Tertua (hr)", f: v => v > 0 ? v : "-" }],
+    data, { max: 1500, kelas: g => WA_PILIH.has(g.nama) ? "pilih" : "", klik: g => { WA_PILIH.has(g.nama) ? WA_PILIH.delete(g.nama) : WA_PILIH.add(g.nama); waTabel(); } });
+  const sel = WA_DATA.filter(g => WA_PILIH.has(g.nama));
+  $("waInfo").textContent = `${angka(data.length)} pelanggan tampil · dipilih ${angka(sel.length)} (${rp(sel.reduce((s, g) => s + g.total, 0))})`;
+  waPesan();
+}
+function waPilihSemua(on) { const d = waTampil(); if (on) d.forEach(g => WA_PILIH.add(g.nama)); else WA_PILIH.clear(); waTabel(); }
+function waPesan() {
+  const sel = WA_DATA.filter(g => WA_PILIH.has(g.nama)), nama = $("waNama").value.trim() || "(nama collector)";
+  const emo = $("waEmoji").checked, formal = $("waGaya").value === "formal", rinci = $("waRinci").value === "rinci", sc = $("waSC").checked;
+  const E = (x) => emo ? x + " " : "", hari = NAMA_HARI[dow(TGL)] + ", " + tglTeks(TGL);
+  if (!sel.length) { $("waTeks").value = ""; $("waStatus").textContent = "Belum ada pelanggan dipilih."; return; }
+  const scope = $("waScope").value, ket = scope === "jt" ? "yang sudah jatuh tempo" : scope === "sd" ? "jatuh tempo s.d. " + tglTeks(dariIso($("waSd").value)) : "seluruh piutang";
+  const L = [];
+  if (formal) { L.push(`Yth. Bapak/Ibu *${nama}*,`, "", `Berikut daftar tagihan untuk ${hari} (${ket}):`, ""); }
+  else { L.push(`${E("📋")}*TAGIHAN – ${nama.toUpperCase()}*`, hari + ` · ${ket}`, ""); }
+  let totInv = 0, totSC = 0;
+  sel.forEach((g, i) => {
+    const tua = g.tua > 0 ? ` · tertua ${g.tua} hr` : "";
+    L.push(`${i + 1}. ${emo ? g.ikon + " " : ""}*${g.nama}*`);
+    L.push(`    ${rp(g.total)} · ${g.n} inv${tua}`);
+    if (rinci) {
+      g.inv.slice(0, 15).forEach(r => L.push(`    • ${r.arNo} | JT ${tglPendek(r.due)} | ${rp(r.sisa)}${r.umur > 0 ? ` (${r.umur} hr)` : ""}`));
+      if (g.inv.length > 15) L.push(`    • ... +${g.inv.length - 15} invoice lain`);
+    }
+    if (sc && g.sc > 0) { L.push(`    ${E("↩️")}Retur SC belum dipotong: ${rp(g.sc)}`); totSC += g.sc; }
+    totInv += g.n; L.push("");
+  });
+  const tot = sel.reduce((s, g) => s + g.total, 0);
+  L.push(`${E("💰")}Total: *${rp(tot)}* (${sel.length} pelanggan, ${totInv} invoice)`);
+  if (sc && totSC > 0) L.push(`${E("↩️")}Total retur SC untuk dipotong: ${rp(totSC)}`);
+  const cat = $("waCatatan").value.trim(); if (cat) L.push("", `${E("📌")}${cat}`);
+  L.push("", formal ? "Mohon dapat ditindaklanjuti dan dilaporkan hasil kunjungannya. Terima kasih." : `Mohon update hasil kunjungan ya${emo ? " 🙏" : ""}`);
+  if (emo) L.push("", "🔴 lewat >90 hr · 🟠 lewat JT · 🟡 belum JT");
+  $("waTeks").value = L.join("\n");
+  const pj = $("waTeks").value.length;
+  $("waStatus").textContent = `${angka(pj)} karakter` + (pj > 3500 ? " · pesan panjang: gunakan tombol Salin lalu tempel di WhatsApp" : "");
+}
+async function waSalin() {
+  const t = $("waTeks").value; if (!t) return;
+  try { await navigator.clipboard.writeText(t); } catch (e) { $("waTeks").select(); document.execCommand("copy"); }
+  $("waStatus").textContent = "✔ Pesan disalin — tinggal tempel di WhatsApp";
+}
+function waBuka() {
+  const t = $("waTeks").value; if (!t) return;
+  const no = waNomor($("waNo").value);
+  window.open((no ? `https://wa.me/${no}` : "https://wa.me/") + "?text=" + encodeURIComponent(t), "_blank");
+}
+["waScope", "waSd", "waUrut"].forEach(id => $(id).addEventListener("change", waHitung));
+["waColl", "waKat"].forEach(id => $(id).addEventListener("change", waTabel)); $("waCari").addEventListener("input", waTabel);
+["waGaya", "waRinci", "waEmoji", "waSC"].forEach(id => $(id).addEventListener("change", waPesan)); $("waCatatan").addEventListener("input", waPesan);
+$("waNama").addEventListener("input", () => { const n = $("waNama").value.trim(); if (SET.waNo && SET.waNo[n]) $("waNo").value = SET.waNo[n]; waPesan(); });
+$("waNo").addEventListener("change", () => { const n = $("waNama").value.trim(); if (!n) return; SET.waNo = SET.waNo || {}; if ($("waNo").value.trim()) SET.waNo[n] = $("waNo").value.trim(); else delete SET.waNo[n]; simpan(); });
 
 /* =====================================================================
    TAB MONITORING SC & RINCIAN SC
